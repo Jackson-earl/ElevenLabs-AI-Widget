@@ -54,6 +54,17 @@ ADDED_COLUMNS = {
     "demo_expires_at": "REAL",
     "screenshot": "TEXT",                       # path of the homepage picture on the demo page
     "industry_id": "INTEGER",                   # the industry the client typed in, from the industries table
+    "first_name": "TEXT NOT NULL DEFAULT ''",
+    "last_name": "TEXT NOT NULL DEFAULT ''",
+    "phone": "TEXT NOT NULL DEFAULT ''",
+    "keap_contact_id": "TEXT",
+    "keap_sync_error": "TEXT",
+    "keap_tag_id": "TEXT",                     # last campaign tag confirmed on the contact
+    "reuse_demo_crawl": "INTEGER NOT NULL DEFAULT 1",
+    "delivery_status": "TEXT NOT NULL DEFAULT ''",  # only explicitly pending emails are sent
+    "delivery_attempts": "INTEGER NOT NULL DEFAULT 0",
+    "delivery_next_at": "REAL NOT NULL DEFAULT 0",
+    "delivery_error": "TEXT",
 }
 
 INDUSTRIES = """
@@ -74,7 +85,9 @@ JSON_COLUMNS = {"facts", "files", "file_doc_ids"}
 # Columns update() may change. Column names cannot be passed as SQL parameters, so they are
 # checked against this list instead of being trusted.
 UPDATABLE = {"status", "progress", "error", "agent_id", "folder_id", "facts_doc_id", "file_doc_ids", "facts", "files",
-             "demo_token", "demo_expires_at", "screenshot"}
+             "demo_token", "demo_expires_at", "screenshot", "keap_contact_id", "keap_sync_error", "keap_tag_id",
+             "website", "company", "reuse_demo_crawl", "delivery_status", "delivery_attempts",
+             "delivery_next_at", "delivery_error"}
 
 
 def migrate(db):
@@ -118,16 +131,16 @@ def to_dict(row):
 
 
 def add_request(company, website, contact_email, facts=None, files=None, kind="client", folder_id=None,
-                industry_id=None):
+                industry_id=None, first_name="", last_name="", phone=""):
     """Save a new request with status 'queued' and return its id. folder_id is a crawl the
     build should reuse instead of crawling the site again."""
     now = time.time()
     with connect() as db:
         cursor = db.execute(
             "INSERT INTO requests (created_at, updated_at, company, website, contact_email, facts, files, kind,"
-            " folder_id, industry_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " folder_id, industry_id, first_name, last_name, phone) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (now, now, company, website, contact_email, json.dumps(facts or {}), json.dumps(files or []), kind,
-             folder_id, industry_id),
+             folder_id, industry_id, first_name, last_name, phone),
         )
         return cursor.lastrowid
 
@@ -168,6 +181,42 @@ def claim_next():
             return None
         db.execute("UPDATE requests SET status = 'building', updated_at = ? WHERE id = ?", (time.time(), row["id"]))
     return get_request(row["id"])
+
+
+def recover_deliveries():
+    """Hold interrupted sends for review; SMTP may have accepted the email already.
+
+    Called once at worker startup, with no other worker running. Do not reset
+    these to pending: automatically retrying an unknown outcome can email twice.
+    Pending emails, completed deliveries, and build/Keap state stay unchanged.
+    """
+    with connect() as db:
+        db.execute(
+            "UPDATE requests SET delivery_status = 'uncertain', delivery_error = ?, updated_at = ? "
+            "WHERE delivery_status = 'sending'",
+            ("The worker stopped during email delivery. Check whether it was received before retrying.", time.time()),
+        )
+
+
+def claim_delivery():
+    """Atomically claim one due, live demo email and count this send attempt."""
+    now = time.time()
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute(
+            "SELECT * FROM requests WHERE kind = 'demo' AND status IN ('demo_ready', 'demo_sent') "
+            "AND delivery_status = 'pending' AND delivery_next_at <= ? "
+            "AND demo_expires_at > ? AND demo_token IS NOT NULL AND demo_token != '' "
+            "AND agent_id IS NOT NULL AND agent_id != '' ORDER BY delivery_next_at, id LIMIT 1",
+            (now, now),
+        ).fetchone()
+        if row is None:
+            return None
+        db.execute(
+            "UPDATE requests SET delivery_status = 'sending', delivery_attempts = delivery_attempts + 1, "
+            "updated_at = ? WHERE id = ?", (now, row["id"]),
+        )
+        return to_dict(db.execute("SELECT * FROM requests WHERE id = ?", (row["id"],)).fetchone())
 
 
 def delete_request(request_id):

@@ -21,18 +21,24 @@
   <div class="actions">
     {% if 'rebuild' in header_actions %}
       <form method="post" action="{{ url_for('admin_action', request_id=r.id, action='rebuild') }}"
-            onsubmit="return confirm('Crawl the site again and build a new agent?')"><button class="secondary">Rebuild</button></form>
+            onsubmit="return confirm('Crawl the site again and build a new agent?')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="secondary">Rebuild</button></form>
     {% endif %}
     {% if 'reject' in header_actions %}
       <form method="post" action="{{ url_for('admin_action', request_id=r.id, action='reject') }}"
-            onsubmit="return confirm('Reject this request?')"><button class="danger">Reject</button></form>
+            onsubmit="return confirm('Reject this request?')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="danger">Reject</button></form>
     {% endif %}
     {% set warning = 'Delete ' ~ r.company ~ (' and its agent' if r.agent_id else '') ~ ' for good?'
          ~ (' The client\'s widget stops working.' if r.status == 'approved' else '')
          ~ (' The demo link stops working.' if r.kind == 'demo' and r.agent_id else '') %}
     {# tojson makes the name safe inside the script, even with quotes like "Carr's". #}
     <form method="post" action="{{ url_for('admin_delete_request', request_id=r.id) }}" data-confirm="{{ warning }}"
-          onsubmit="return confirm(this.dataset.confirm)"><button class="danger">Delete</button></form>
+          onsubmit="return confirm(this.dataset.confirm)">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="danger">Delete</button></form>
   </div>
   {% endif %}
 </div>
@@ -44,11 +50,32 @@
 </section>
 {% endif %}
 
+{% if r.kind == 'demo' and r.status in ('demo_ready', 'demo_sent') %}
+<section class="card">
+  <h2>Demo email</h2>
+  <p><a href="{{ PUBLIC_URL }}/demo/{{ r.demo_token }}" target="_blank" rel="noopener">Open the existing demo</a> · {{ 'Link is active' if demo_unexpired else 'Link has expired' }}</p>
+  <p>Email: <strong>{{ r.delivery_status or 'unknown' }}</strong> · Attempts in this retry cycle: {{ r.delivery_attempts }}</p>
+  {% if r.delivery_status == 'sent' %}<p>The mail server accepted this email. Inbox placement is not confirmed.</p>{% endif %}
+  {% if r.delivery_status == 'pending' %}<p>The worker will send or retry this email automatically, with a delay after temporary failures.</p>{% endif %}
+  {% if r.delivery_status == 'printed' %}<p>Console mode only printed this email. It was not sent.</p>{% endif %}
+  {% if r.delivery_status == 'uncertain' %}<p>The email may already have been accepted. Check your mail provider before resending to avoid duplicates.</p>{% endif %}
+  {% if r.delivery_error %}<pre>{{ r.delivery_error }}</pre>{% endif %}
+  {% if demo_unexpired and r.delivery_status not in ('pending', 'sending') %}
+  <form method="post" action="{{ url_for('admin_resend_demo', request_id=r.id) }}"
+        onsubmit="return confirm('Send the existing demo link again? If a previous send was uncertain, this may send a duplicate email.')">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-actions"><button>Resend existing demo email</button></div>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+
 {% if 'approve' in actions %}
 <section class="card">
   <h2>Approve and deliver</h2>
   {# app.py reads this field by its name, "domains". Renaming it makes every approval fail. #}
   <form method="post" action="{{ url_for('admin_action', request_id=r.id, action='approve') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label for="domains">Websites the widget may run on
       <span class="hint">Separate with commas. Your own machine stays allowed, so the preview on this page keeps working.</span></label>
     <input type="text" id="domains" name="domains" value="{{ domains }}">
@@ -86,6 +113,7 @@
   <h2>Company facts</h2>
   <p>{% if r.facts_doc_id %}Saving updates the agent's facts document in ElevenLabs right away, with no rebuild.{% else %}This agent has no facts document yet. Saved facts are used by the next build.{% endif %}</p>
   <form method="post" action="{{ url_for('admin_save_facts', request_id=r.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     {% for key, label, hint in fields %}
       <label for="{{ key }}">{{ label }}</label>
       <textarea id="{{ key }}" name="{{ key }}">{{ r.facts.get(key, '') }}</textarea>

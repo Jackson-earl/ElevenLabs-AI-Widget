@@ -13,18 +13,21 @@ Requires: pip install flask
 import hmac
 import os
 import re
+import secrets
 import shutil
 import time
 import uuid
 from urllib.parse import urlparse
 
-from flask import Flask, Response, abort, flash, redirect, render_template, request, send_file, url_for
+from flask import Flask, Response, abort, flash, redirect, render_template, request, send_file, session, url_for
 from werkzeug.utils import secure_filename
+from keap import KeapError, sync_request
 
 import db
 from build_agent import (DEMO_DAYS, FACT_FIELDS, FILE_TYPES, MAX_FILE_BYTES, PUBLIC_URL, BuildError, add_industry_doc,
-                         check_site, company_name, create_industry_doc, delete, embed_code, facts_text, set_allowed_domains,
+                         create_industry_doc, delete, embed_code, facts_text, set_allowed_domains,
                          update_text_doc)
+from public_web import WebsiteError, normalize_url
 
 # The repository root, one folder up from this file. templates/, static/ and uploads/ are there.
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -34,9 +37,10 @@ MAX_FILES = 5
 app = Flask(__name__, template_folder=os.path.join(ROOT, "templates"), static_folder=os.path.join(ROOT, "static"))
 # Flask rejects any submission bigger than this before our code runs.
 app.config["MAX_CONTENT_LENGTH"] = MAX_FILES * MAX_FILE_BYTES + 1024 * 1024
-# flash() keeps its messages in a signed cookie, which needs a secret key. A random one is fine
-# for testing; set SECRET_KEY in .env once the app runs on a real server.
+# Flash messages and admin CSRF tokens use Flask's signed session cookie. Set one stable
+# SECRET_KEY shared by every web process in production; random keys are only for local testing.
 app.secret_key = os.environ.get("SECRET_KEY") or os.urandom(32)
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
 
 @app.get("/")
@@ -45,16 +49,26 @@ def home():
     return render_template("base/home.html")
 
 
-@app.get("/pricing")
-def pricing():
-    return render_template("base/pricing.html")
-
-
 @app.get("/start")
 def intake():
     # request.args are the values after "?" in the address. The demo page links here with
     # ?company=...&website=...&email=... so the form starts filled in.
     return render_template("base/intake.html", fields=FACT_FIELDS, form=request.args, error=None)
+
+
+@app.get("/pricing")
+def pricing():
+    return render_template("base/pricing.html")
+
+
+@app.get("/how-it-works")
+def how_it_works():
+    return render_template("base/how_it_works.html")
+
+
+@app.get("/about")
+def about():
+    return render_template("base/about.html")
 
 
 @app.post("/start")
@@ -68,7 +82,17 @@ def submit():
     company = form.get("company", "").strip()
     website = form.get("website", "").strip()
     email = form.get("email", "").strip()
+    first_name = form.get("first_name", "").strip()
+    last_name = form.get("last_name", "").strip()
+    phone = form.get("phone", "").strip()
     industry = " ".join(form.get("industry", "").split())
+
+    if not first_name or not last_name or not phone:
+        return show_error("Please fill in your first name, last name, and phone number.")
+    if len(first_name) > 40 or len(last_name) > 40:
+        return show_error("Please keep each name to 40 characters or fewer.")
+    if len(phone) > 30 or not re.fullmatch(r"\+?[0-9 ()\-.]+", phone) or not 7 <= sum(c.isdigit() for c in phone) <= 15:
+        return show_error("Please enter a phone number with 7-15 digits, including your country code.")
     if not company or not website or not email or not industry:
         return show_error("Please fill in your company name, industry, website, and email.")
     if len(industry) > 60:
@@ -83,17 +107,12 @@ def submit():
         if os.path.splitext(f.filename)[1].lower() not in FILE_TYPES:
             return show_error(f"{f.filename}: please upload PDF, Word (.docx), text, Markdown, HTML, or EPUB files.")
 
-    # Check the website now, so the client hears about a problem while they are still here,
-    # not in an email hours later.
+    # Only parse here. DNS and website reads belong in the worker: a slow customer site
+    # must not occupy the web processes that serve everyone else's forms and demos.
     try:
-        website, _, problem = check_site(website)
-    except BuildError as e:
+        website = normalize_url(website)
+    except WebsiteError as e:
         return show_error(str(e))
-    if problem:
-        # check_site's message is written for us (it says "ask the client..."), so the client gets a plain one.
-        app.logger.warning("Rejected %s: %s", website, problem)
-        return show_error("Our system couldn't read your website. It may block automated visitors or need "
-                          "JavaScript to show its text. Contact us and we'll set your assistant up by hand.")
 
     # Save files into a new folder with a random name, so two clients uploading "pricing.pdf"
     # never overwrite each other. secure_filename strips paths like "../../app.py" from names.
@@ -114,8 +133,16 @@ def submit():
 
     facts = {key: form.get(key, "").strip() for key, _, _ in FACT_FIELDS if form.get(key, "").strip()}
     # A new industry is added as a draft; the worker writes its sales playbook for you to approve.
-    db.add_request(company, website, email, facts=facts, files=paths, folder_id=demo_crawl(website),
-                   industry_id=db.add_industry(industry))
+    request_id = db.add_request(company, website, email, facts=facts, files=paths,
+                                industry_id=db.add_industry(industry), reuse_demo_crawl=True, first_name=first_name,
+                                last_name=last_name, phone=phone)
+    # Save first: a Keap outage must not lose the intake or ask the customer to submit twice.
+    # Without a key, keep it locally for `python backend/keap.py --pending` later.
+    if os.environ.get("KEAP_API_KEY", "").strip():
+        try:
+            sync_request(request_id)
+        except KeapError as error:
+            app.logger.warning("Keap sync for request %s: %s", request_id, error)
     # Redirect after a successful POST, so refreshing the thanks page cannot submit twice.
     return redirect(url_for("thanks"))
 
@@ -133,19 +160,6 @@ EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 def site_key(website):
     """The part of an address that identifies a website: https://www.acme.com/about -> acme.com."""
     return (urlparse(website).hostname or "").removeprefix("www.")
-
-
-def demo_crawl(website):
-    """The crawl folder of the newest demo of this website, or None.
-
-    Demos crawl the whole site, so a client who signs up after their demo gets an agent built
-    from that crawl instead of waiting for, and paying for, the same crawl again. The address
-    must match apart from "www." and a trailing slash, because a section address such as
-    acme.com/help crawls only that section."""
-    def page(url):
-        return site_key(url), urlparse(url).path.rstrip("/")
-    demos = [d for d in db.recent_demos(since=0) if d["folder_id"] and page(d["website"]) == page(website)]
-    return max(demos, key=lambda d: d["id"])["folder_id"] if demos else None
 
 
 @app.get("/demo")
@@ -173,13 +187,9 @@ def demo_submit():
         return show_error("That email address doesn't look right.")
 
     try:
-        website, _, problem = check_site(website)
-    except BuildError as e:
+        website = normalize_url(website)
+    except WebsiteError as e:
         return show_error(str(e))
-    if problem:
-        app.logger.warning("Demo refused for %s: %s", website, problem)
-        return show_error("Our system couldn't read your website. It may block automated visitors or need "
-                          "JavaScript to show its text. Contact us and we'll set up a demo by hand.")
 
     now = time.time()
     recent = db.recent_demos(since=now - DEMO_DAYS * 24 * 3600)
@@ -189,7 +199,8 @@ def demo_submit():
     if sum(d["created_at"] > now - 24 * 3600 for d in recent) >= MAX_DEMOS_PER_DAY:
         return show_error("We've reached today's limit for free demos. Please try again tomorrow.")
 
-    db.add_request(company_name(website), website, email, kind="demo")
+    # Show the domain while queued; the worker replaces it with the site's company name.
+    db.add_request(site_key(website), website, email, kind="demo")
     return redirect(url_for("demo_thanks"))
 
 
@@ -201,7 +212,7 @@ def demo_thanks():
 def live_demo_or_404(token):
     """The demo for this token, or a 404 page. 404 also covers a demo being rebuilt."""
     demo = db.get_demo(token)
-    if demo is None or demo["status"] != "demo_sent":
+    if demo is None or demo["status"] not in ("demo_ready", "demo_sent"):
         abort(404)
     return demo
 
@@ -254,6 +265,39 @@ def require_admin_password():
         return None
     # A 401 with this header makes the browser show its built-in username and password box.
     return Response("Admin login required", 401, {"WWW-Authenticate": 'Basic realm="Admin"'})
+
+
+@app.template_global()
+def csrf_token():
+    """An unguessable token bound to this browser's signed Flask session."""
+    if "admin_csrf" not in session:
+        session["admin_csrf"] = secrets.token_urlsafe(32)
+    return session["admin_csrf"]
+
+
+@app.before_request
+def require_admin_csrf():
+    # Authentication runs first. Protect this namespace centrally, including future
+    # mutations; public demo/intake forms do not use ambient admin credentials.
+    if not request.path.startswith("/admin") or request.method in ("GET", "HEAD", "OPTIONS"):
+        return None
+    public = urlparse(PUBLIC_URL)
+    origins = {request.host_url.rstrip("/"), f"{public.scheme}://{public.netloc}"}
+    origin = request.headers.get("Origin")
+    # PUBLIC_URL covers HTTPS reverse proxies whose upstream connection uses HTTP.
+    if request.headers.get("Sec-Fetch-Site") == "cross-site" or origin and origin not in origins:
+        abort(403, "Cross-site admin submission blocked. Open the admin page and try again.")
+    expected = session.get("admin_csrf")
+    given = request.form.get("csrf_token", "")
+    if not expected or not given or not hmac.compare_digest(expected.encode(), given.encode()):
+        abort(403, "Invalid or missing security token. Reload the admin page and try again.")
+
+
+@app.after_request
+def prevent_admin_caching(response):
+    if request.path.startswith("/admin"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.template_filter("ago")
@@ -322,7 +366,7 @@ def get_or_404(request_id):
 @app.get("/admin")
 def admin_list():
     rows = db.list_requests()
-    busy = any(r["status"] in ("queued", "building") for r in rows)
+    busy = any(r["status"] in ("queued", "building") or r["delivery_status"] in ("pending", "sending") for r in rows)
     return render_template("admin/admin_list.html", rows=rows, refresh=busy)
 
 
@@ -334,7 +378,18 @@ def admin_review(request_id):
                            actions=[name for name, (allowed, _) in ACTIONS.items() if found["status"] in allowed],
                            domains=", ".join(default_domains(found["website"])),
                            industry=found["industry_id"] and db.get_industry(found["industry_id"]),
-                           refresh=found["status"] in ("queued", "building"))
+                           demo_unexpired=bool(found["demo_expires_at"] and found["demo_expires_at"] > time.time()),
+                           refresh=found["status"] in ("queued", "building") or found["delivery_status"] in ("pending", "sending"))
+
+
+@app.post("/admin/requests/<int:request_id>/resend")
+def admin_resend_demo(request_id):
+    get_or_404(request_id)
+    if db.retry_delivery(request_id):
+        flash("Queued the existing demo email. No new agent will be built.")
+    else:
+        flash("Can't resend: the demo is expired, unavailable, or an email is already queued/sending.", "error")
+    return redirect(url_for("admin_review", request_id=request_id))
 
 
 @app.get("/admin/requests/<int:request_id>/delivery")
@@ -376,7 +431,7 @@ def admin_action(request_id, action):
         # The old agent and crawl folder stay in ElevenLabs; delete them there. Clearing folder_id
         # makes the rebuild crawl again, even if the first build reused a demo's crawl.
         db.update(request_id, status=new_status, progress="", error=None,
-                  agent_id=None, folder_id=None, facts_doc_id=None, file_doc_ids=[])
+                  agent_id=None, folder_id=None, facts_doc_id=None, file_doc_ids=[], reuse_demo_crawl=False)
         flash("Queued for a rebuild. Delete the old agent in the ElevenLabs dashboard, and its crawl folder "
               "unless a demo of the same site still uses it.")
     else:
@@ -391,8 +446,8 @@ def admin_delete_request(request_id):
     demo screenshot, and its row. ElevenLabs goes first, so a failure there leaves the request
     on the page to try again, instead of an agent nobody can see."""
     found = get_or_404(request_id)
-    if found["status"] == "building":
-        flash("Wait for the build to finish before deleting this request.", "error")
+    if found["status"] == "building" or found["delivery_status"] in ("pending", "sending"):
+        flash("Wait for the build or queued email to finish before deleting this request.", "error")
         return redirect(url_for("admin_review", request_id=request_id))
 
     paths = [f"/agents/{found['agent_id']}"] if found["agent_id"] else []

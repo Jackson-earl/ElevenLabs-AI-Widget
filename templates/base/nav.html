@@ -4,7 +4,8 @@
     <span class="mark">{% include "base/mark.svg" %}</span>
     <span>Touchstone<span class="logo-rest public"> AI Automations</span></span>
   </a>
-  <a class="nav-link public" href="{{ url_for('home') }}#how">How it works</a>
+  <a class="nav-link public" href="{{ url_for('how_it_works') }}"{% if request.endpoint == 'how_it_works' %} aria-current="page"{% endif %}>How it works</a>
   <a class="nav-link" href="{{ url_for('pricing') }}"{% if request.endpoint == 'pricing' %} aria-current="page"{% endif %}>Pricing</a>
-  <a class="button small" href="{{ url_for('demo_form') }}">Free demo</a>
+  <a class="nav-link" href="{{ url_for('about') }}"{% if request.endpoint == 'about' %} aria-current="page"{% endif %}>About us</a>
+  <a class="button small" href="{{ url_for('intake') }}">Start a Free Trial</a>
 </nav>

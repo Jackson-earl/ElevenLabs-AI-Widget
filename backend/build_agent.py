@@ -20,7 +20,6 @@ Requires: pip install requests python-dotenv
 """
 
 import argparse
-import gzip
 import html
 import os
 import re
@@ -31,6 +30,8 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 from dotenv import load_dotenv
+
+from public_web import decompress_gzip, fetch_public, validate_public_url
 
 load_dotenv()
 
@@ -78,24 +79,24 @@ PREVIEW_HOSTS = list(dict.fromkeys(["localhost", "127.0.0.1", urlparse(PUBLIC_UR
 DEMO_DAYS = 7            # how long a demo link works
 DEMO_MAX_SECONDS = 180   # longest a single demo conversation may run
 
-CRAWLER = {"User-Agent": "ElevenlabsBot/1.0"}
+CRAWL_MAX_SECONDS = 15 * 60    # stop waiting even if a slow crawl keeps making progress
+CRAWL_STALL_SECONDS = 5 * 60   # only newly scraped pages reset this timer
+
 # Pages that add noise rather than answers.
 EXCLUDE = ["*/cart*", "*/checkout*", "*/login*", "*/account*", "*/tag/*", "*/thank-you*", "*/feed", "*/.well-known/*"]
 
 
-def check_site(website):
+def check_site(website, homepage=None):
     """Fetch the homepage as the ElevenLabs crawler would. Returns three things: the URL after
     redirects, the pages the homepage links to (its menu and footer: the pages that matter most),
     and a problem message, or None if the site looks crawlable.
 
     A blocked crawl still creates documents, just empty ones, so catch it before crawling.
-    The intake form calls this on its own to warn the client right away."""
-    if "://" not in website:
-        website = "https://" + website
+    The worker supplies its already-fetched homepage to avoid a second website read."""
     try:
-        home = requests.get(website, headers=CRAWLER, timeout=30)
+        home = fetch_public(website) if homepage is None else homepage
     except requests.RequestException:
-        raise BuildError(f"Could not reach {website}. Check the address for typos.")
+        raise BuildError("Could not read that website. Enter a reachable public HTTP or HTTPS address.")
     body = re.sub(r"(?s)<(script|style|noscript|svg)[^>]*>.*?</\1>", "", home.text)
     text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", body)).strip()
     problem = None
@@ -109,8 +110,8 @@ def check_site(website):
     return home.url, linked, problem
 
 
-def company_name(website):
-    """Guess a company's name from its homepage, for the demo form, which doesn't ask for one.
+def company_name(website, homepage=None):
+    """Guess a company's name from its homepage; the demo form doesn't ask for one.
 
     Tries the site's own og:site_name tag first, then the part of the page title that matches
     the domain ("Dealerslink – Auto Dealership Software" on dealerslink.com gives "Dealerslink"),
@@ -119,18 +120,21 @@ def company_name(website):
     try:
         # Decode as UTF-8 ourselves: when a server doesn't name its encoding, requests assumes
         # Latin-1, which turns characters like "–" into junk such as "â€“".
-        page = requests.get(website, headers=CRAWLER, timeout=30).content.decode("utf-8", "replace")
+        home = fetch_public(website) if homepage is None else homepage
+        page = home.content.decode("utf-8", "replace")
     except requests.RequestException:
         page = ""
     for tag in re.findall(r"<meta\b[^>]*>", page, re.I):
         if re.search(r"""property=["']og:site_name["']""", tag, re.I):
             content = re.search(r"""content=["']([^"']+)""", tag, re.I)
-            if content and len(content.group(1).strip()) <= 60:
-                return html.unescape(content.group(1)).strip()
+            if content:
+                name = " ".join(html.unescape(content.group(1)).split())
+                if name and len(name) <= 60:
+                    return name
     title = re.search(r"<title[^>]*>(.*?)</title>", page, re.I | re.S)
     if title:
         # Titles join the name and a tagline with " | ", " – ", " - " or ": ".
-        parts = [p.strip() for p in re.split(r"\s[|–—-]\s|:\s", html.unescape(title.group(1))) if p.strip()]
+        parts = [" ".join(p.split()) for p in re.split(r"\s[|–—-]\s|:\s", html.unescape(title.group(1))) if p.strip()]
         # Every part of the address except the ending, so public.dealerslink.com checks "public"
         # and "dealerslink". Very short parts like "co" would match too many titles.
         labels = [re.sub(r"[^a-z0-9]", "", label) for label in host.split(".")[:-1]]
@@ -147,7 +151,7 @@ def sitemap_pages(website):
     site = urlparse(website)
     root = f"{site.scheme}://{site.netloc}"
     try:
-        robots = requests.get(f"{root}/robots.txt", headers=CRAWLER, timeout=30).text
+        robots = fetch_public(f"{root}/robots.txt").text
     except requests.RequestException:
         robots = ""
     todo = re.findall(r"(?im)^sitemap:\s*(\S+)", robots) or [f"{root}/sitemap.xml"]
@@ -159,10 +163,10 @@ def sitemap_pages(website):
             continue
         seen.add(sitemap)
         try:
-            response = requests.get(sitemap, headers=CRAWLER, timeout=30)
+            response = fetch_public(sitemap)
             content = response.content
             if content[:2] == b"\x1f\x8b":  # .xml.gz served without gzip encoding
-                content = gzip.decompress(content)
+                content = decompress_gzip(content)
         except (requests.RequestException, OSError):
             continue
         text = content.decode("utf-8", "replace")
@@ -195,6 +199,10 @@ def priority(url, linked):
 def crawl_website(website, linked, max_pages, on_progress):
     # Many site builders (Framer, Wix, Webflow) draw their menus with JavaScript, so a crawler
     # following links from the homepage finds only a few pages. The sitemap lists them all.
+    try:
+        website = validate_public_url(website)
+    except requests.RequestException as e:
+        raise BuildError("The crawl requires a reachable public HTTP or HTTPS website.") from e
     found = sitemap_pages(website)
     if found:
         # On huge sites the menu pages can be missing from the part of the sitemap read above.
@@ -227,25 +235,43 @@ def crawl_website(website, linked, max_pages, on_progress):
             "auto_remove": True,
         },
     )
-    on_progress(f"Crawl job {job['id']} started for {website}")
-    progress, last_change = None, time.time()
+    job_id, folder_id = job["id"], job["root_folder_id"]
+    context = f"Crawl job {job_id} (folder {folder_id})"
+    started = last_scraped = time.monotonic()
+    progress, most_scraped = None, 0
+    # The worker saves progress in SQLite. Keep both IDs there even if polling fails or the
+    # worker restarts, without marking an unfinished folder as reusable by another build.
+    on_progress(f"{context} started for {website}")
     while True:
-        job = call("GET", f"/knowledge-base/crawl/{job['id']}")
+        try:
+            job = call("GET", f"/knowledge-base/crawl/{job_id}")
+        except (BuildError, requests.RequestException) as e:
+            raise BuildError(f"{context}: could not read crawl progress ({e}). Remote crawl was not cancelled.") from e
+        now = time.monotonic()
         counts = tuple(job.get(k, 0) for k in ("pages_identified", "pages_scraped", "pages_skipped", "pages_failed"))
+        if counts[1] > most_scraped:
+            most_scraped, last_scraped = counts[1], now
         if counts != progress:
-            progress, last_change = counts, time.time()
-            on_progress(f"{job['status']}: {counts[1]} of {counts[0]} scraped, {counts[2]} skipped, {counts[3]} failed")
+            progress = counts
+            on_progress(f"{context}: {job['status']}: {counts[1]} of {counts[0]} scraped, {counts[2]} skipped, {counts[3]} failed")
         if job["status"] in ("succeeded", "failed", "skipped", "cancelled"):
             break
-        # The last few pages of a crawl can sit for a long time. The pages already scraped are
-        # usable, and the crawl keeps finishing the rest into the same folder in the background.
-        if counts[1] and time.time() - last_change > 300:
-            on_progress("No progress for 5 minutes; creating the agent now. Remaining pages will be added as they finish.")
-            return job["root_folder_id"]
-        time.sleep(10)
+        if now - started >= CRAWL_MAX_SECONDS or now - last_scraped >= CRAWL_STALL_SECONDS:
+            reason = ("Reached the 15-minute crawl wait limit" if now - started >= CRAWL_MAX_SECONDS
+                      else "No new pages scraped for 5 minutes")
+            # Do not cancel or delete the remote crawl: usable pages stay attached to this
+            # folder and can finish in the background, as before. Empty timed-out crawls need
+            # manual investigation/cleanup using the IDs saved in the request's error.
+            if counts[1]:
+                on_progress(f"{context}: {reason}; creating the agent now. Remaining pages will be added as they finish.")
+                return folder_id
+            raise BuildError(f"{context}: {reason}; no pages were scraped. Check that the site allows the ElevenLabs crawler. "
+                             "Remote crawl was not cancelled; inspect it before rebuilding.")
+        time.sleep(min(10, started + CRAWL_MAX_SECONDS - now, last_scraped + CRAWL_STALL_SECONDS - now))
     if job["status"] != "succeeded" or job.get("pages_scraped", 0) == 0:
-        raise BuildError("The crawl did not produce any pages. Check that the site allows the ElevenLabs crawler.")
-    return job["root_folder_id"]
+        raise BuildError(f"{context}: crawl ended with status {job['status']} and {job.get('pages_scraped', 0)} pages scraped. "
+                         "Check that the site allows the ElevenLabs crawler.")
+    return folder_id
 
 
 def system_prompt(company, website):
@@ -442,7 +468,7 @@ def embed_code(agent_id):
 
 
 def build(company, website, facts="", files=(), max_pages=200, force=False, demo=False, folder_id=None,
-          industry_doc=None, on_progress=print):
+          industry_doc=None, on_progress=print, homepage=None):
     """Build one client's agent from start to finish and return the IDs to save.
 
     facts: text the client typed in (pricing, hours, values...). Empty means none.
@@ -454,6 +480,8 @@ def build(company, website, facts="", files=(), max_pages=200, force=False, demo
     industry_doc: the approved guide for the client's industry, from industry_doc_entry().
     on_progress: called with a short message at each step. The command line prints them;
         the web app saves them so the admin page can show how far along a build is.
+    homepage: a response already fetched through fetch_public(), supplied by the worker
+        so company-name extraction and crawl validation use the same website read.
 
     Raises BuildError if anything goes wrong."""
     # Check everything that can fail fast before starting a crawl that takes minutes.
@@ -466,7 +494,7 @@ def build(company, website, facts="", files=(), max_pages=200, force=False, demo
             raise BuildError(f"{name}: file not found")
         if os.path.getsize(path) > MAX_FILE_BYTES:
             raise BuildError(f"{name}: larger than the 20 MB limit")
-    website, linked, problem = check_site(website)
+    website, linked, problem = check_site(website, homepage=homepage)
     if problem and not force:
         raise BuildError(problem)
     if problem:

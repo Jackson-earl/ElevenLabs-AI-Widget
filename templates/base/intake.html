@@ -1,7 +1,7 @@
 {% extends "base/base.html" %}
 {% block content %}
-<h1>Set up your AI assistant</h1>
-<p class="lead">Tell us your website and we'll build an assistant that answers your visitors' questions. Everything below the first four fields is optional, but it makes the assistant more accurate.</p>
+<h1>Start your 30-day free trail</h1>
+<p class="lead">Tell us your website and we'll build an assistant that answers your visitors' questions. Your contact and business details are required; the About your business and Documents sections are optional.</p>
 
 <div class="callout">
   <p><strong>Not sure yet?</strong> See a free demo on your own website first. It takes a minute to ask for.</p>
@@ -15,6 +15,12 @@
   <section class="card">
     <h2>Your details</h2>
 
+    <label for="first_name">First name</label>
+    <input type="text" id="first_name" name="first_name" value="{{ form.get('first_name', '') }}" autocomplete="given-name" maxlength="40" required>
+
+    <label for="last_name">Last name</label>
+    <input type="text" id="last_name" name="last_name" value="{{ form.get('last_name', '') }}" autocomplete="family-name" maxlength="40" required>
+
     <label for="company">Company name</label>
     <input type="text" id="company" name="company" value="{{ form.get('company', '') }}" required>
 
@@ -26,6 +32,9 @@
 
     <label for="email">Your email <span class="hint">We'll send your assistant here when it's ready.</span></label>
     <input type="email" id="email" name="email" value="{{ form.get('email', '') }}" required>
+    
+    <label for="phone">Phone number <span class="hint">Include your country code, such as +1.</span></label>
+    <input type="tel" id="phone" name="phone" value="{{ form.get('phone', '') }}" autocomplete="tel" maxlength="30" required>
   </section>
 
   <section class="card">

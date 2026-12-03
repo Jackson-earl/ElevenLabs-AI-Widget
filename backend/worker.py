@@ -20,14 +20,17 @@ import secrets
 import smtplib
 import time
 import traceback
+from urllib.parse import urlparse
 
 import db
-from build_agent import (DEMO_DAYS, PUBLIC_URL, BuildError, add_industry_doc, build, facts_text,
+from build_agent import (DEMO_DAYS, PUBLIC_URL, BuildError, add_industry_doc, build, company_name, facts_text,
                          industry_doc_entry)
 from industry import IndustryError, write_questions
-from mailer import send_email
+from mailer import DeliveryUncertain, send_email, smtp_settings
+from public_web import WebsiteError, fetch_public, normalize_url
 
 POLL_SECONDS = 5
+MAX_DELIVERY_ATTEMPTS = 5
 # uploads/ sits in the repository root, one folder up from this file.
 SCREENSHOTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "uploads", "demos")
 
@@ -82,10 +85,41 @@ def take_screenshot(url, path):
         with sync_playwright() as p:
             browser = p.chromium.launch()
             try:
+                # A screenshot does not need to run arbitrary website code. Disable scripts
+                # and service workers (which can bypass routing); fetch every HTML/CSS/image/
+                # font through the same IP-pinned policy as the homepage and sitemap checks.
+                context = browser.new_context(java_script_enabled=False, service_workers="block",
+                                              viewport={"width": 1920, "height": 1080})
+                deadline, resources = time.monotonic() + 30, 0
+
+                def public_resource(route):
+                    nonlocal resources
+                    resources += 1
+                    remaining = deadline - time.monotonic()
+                    if (resources > 60 or remaining <= 0 or route.request.method != "GET"
+                            or route.request.resource_type not in ("document", "stylesheet", "image", "font")):
+                        route.abort()
+                        return
+                    try:
+                        response = fetch_public(route.request.url, follow_redirects=False, timeout=min(5, remaining))
+                        # Chromium may follow a fulfilled redirect without routing its next
+                        # hop. Missing an optional asset is safer than an unchecked request.
+                        if 300 <= response.status_code < 400:
+                            route.abort()
+                            return
+                        # Bodies have already been decoded; do not ask Chromium to decompress
+                        # them again or forward hop-by-hop framing from the upstream server.
+                        headers = {k: v for k, v in response.headers.items() if k.lower() not in
+                                   ("content-encoding", "content-length", "transfer-encoding", "connection")}
+                        route.fulfill(status=response.status_code, headers=headers, body=response.content)
+                    except Exception:
+                        route.abort()
+
+                context.route("**/*", public_resource)
                 # A full-HD desktop window. The demo page shows the picture at this size and only
                 # shrinks it for smaller windows, so it should be at least as wide as most screens.
-                page = browser.new_page(viewport={"width": 1920, "height": 1080})
-                page.goto(url, wait_until="domcontentloaded", timeout=30_000)
+                page = context.new_page()
+                page.goto(normalize_url(url), wait_until="domcontentloaded", timeout=30_000)
                 page.wait_for_timeout(3_000)  # let fonts, images and entrance animations settle
                 dismiss_cookie_banner(page)
                 # JPEG is about 10 times smaller than PNG for a photo-heavy page, so the demo loads fast.
@@ -107,7 +141,7 @@ See it on your homepage: {link}
 
 Click the button in the bottom-right corner and ask it what a customer would: what you offer, what it costs, when you're open. You can talk to it or type.
 
-The link works for {DEMO_DAYS} days. If you'd like the assistant on your real website, there's a button on the demo page to get started.
+The link expires on {time.strftime('%B %d, %Y at %H:%M UTC', time.gmtime(request['demo_expires_at']))}. If you'd like the assistant on your real website, there's a button on the demo page to get started.
 
 Thanks,
 """
@@ -136,19 +170,45 @@ def finish_demo(request, result):
     request_id = request["id"]
     # Keep the token on a rebuild, so a link that was already emailed keeps working.
     token = request["demo_token"] or secrets.token_urlsafe(16)
-    screenshot = take_screenshot(request["website"], os.path.join(SCREENSHOTS, f"{token}.jpg"))
-    link = f"{PUBLIC_URL}/demo/{token}"
-    # Save the finished demo before emailing, so the link works the moment the email arrives.
-    db.update(request_id, status="demo_sent", error=None, demo_token=token, screenshot=screenshot,
-              demo_expires_at=time.time() + DEMO_DAYS * 24 * 3600, **result)
+    # Persist the agent, live link, and pending delivery together. A restart can send
+    # this email without creating another agent, even if the optional screenshot crashes.
+    db.update(request_id, status="demo_ready", error=None, demo_token=token, screenshot=None,
+              demo_expires_at=time.time() + DEMO_DAYS * 24 * 3600, delivery_status="pending",
+              delivery_attempts=0, delivery_next_at=0, delivery_error=None, **result)
     try:
-        send_email(request["contact_email"], f"Your {request['company']} assistant demo is ready", demo_email(request, link))
+        screenshot = take_screenshot(request["website"], os.path.join(SCREENSHOTS, f"{token}.jpg"))
+        db.update(request_id, screenshot=screenshot)
+    except Exception:
+        log.exception("Request %s: optional screenshot failed; demo remains ready", request_id)
+
+
+def deliver_demo(request):
+    """Send a claimed email; do not change build readiness on a transport failure."""
+    request_id = request["id"]
+    token = request["demo_token"]
+    link = f"{PUBLIC_URL}/demo/{token}"
+    try:
+        outcome = send_email(request["contact_email"], f"Your {request['company']} assistant demo is ready",
+                             demo_email(request, link))
+    except DeliveryUncertain as e:
+        db.update(request_id, delivery_status="uncertain", delivery_error=str(e))
+        log.warning("Request %s: email outcome uncertain; manual review required", request_id)
     except (smtplib.SMTPException, OSError) as e:
-        db.update(request_id, status="failed",
-                  error=f"The demo was built, but the email didn't send ({e}). Its link is {link}")
-        log.exception("Request %s: demo built but the email failed", request_id)
-        return
-    log.info("Request %s: demo emailed to %s (%s)", request_id, request["contact_email"], link)
+        codes = [code for code, _ in e.recipients.values()] if isinstance(e, smtplib.SMTPRecipientsRefused) else []
+        transient = (all(400 <= code < 500 for code in codes) if codes else
+                     400 <= e.smtp_code < 500 if isinstance(e, smtplib.SMTPResponseException) else
+                     isinstance(e, smtplib.SMTPServerDisconnected) or
+                     isinstance(e, OSError) and not isinstance(e, smtplib.SMTPException))
+        retry = transient and request["delivery_attempts"] < MAX_DELIVERY_ATTEMPTS
+        delay = min(60 * 2 ** (request["delivery_attempts"] - 1), 3600)
+        db.update(request_id, delivery_status="pending" if retry else "failed",
+                  delivery_next_at=time.time() + delay if retry else 0, delivery_error=str(e))
+        log.warning("Request %s: email failed (%s); %s", request_id, e,
+                    f"retry in {delay}s" if retry else "manual retry required")
+    else:
+        fields = {"status": "demo_sent"} if outcome == "sent" else {}
+        db.update(request_id, delivery_status=outcome, delivery_error=None, delivery_next_at=0, **fields)
+        log.info("Request %s: demo email %s (%s)", request_id, outcome, link)
 
 
 def write_new_industries():
@@ -175,6 +235,18 @@ def approved_industry(request):
     return industry if industry and industry["status"] == "approved" and industry["doc_id"] else None
 
 
+def demo_crawl(website):
+    """The newest demo crawl matching the canonical site's host and section, or None.
+
+    Look it up after redirects, not in the intake handler. A section such as /help must
+    not reuse a different section's crawl; www. and trailing slashes may differ."""
+    def page(url):
+        parsed = urlparse(url)
+        return (parsed.hostname or "").removeprefix("www."), parsed.path.rstrip("/")
+    demos = [d for d in db.recent_demos(since=0) if d["folder_id"] and page(d["website"]) == page(website)]
+    return max(demos, key=lambda d: d["id"])["folder_id"] if demos else None
+
+
 def process(request):
     request_id = request["id"]
     demo = request["kind"] == "demo"
@@ -186,18 +258,35 @@ def process(request):
 
     industry = approved_industry(request)
     try:
+        on_progress("Checking the website")
+        homepage = fetch_public(request["website"])
+        request = {**request, "website": homepage.url,
+                   "company": company_name(homepage.url, homepage=homepage) if demo else request["company"]}
+        db.update(request_id, website=request["website"], company=request["company"])
+        # The form cannot know a redirect's destination without waiting on the site.
+        # Preserve the repeat-demo restriction before spending money on a crawl/agent.
+        if demo and not request["demo_token"] and os.environ.get("ALLOW_REPEAT_DEMOS") != "1":
+            host = (urlparse(homepage.url).hostname or "").removeprefix("www.")
+            recent = db.recent_demos(since=time.time() - DEMO_DAYS * 24 * 3600)
+            if any(d["id"] < request_id and d["status"] not in ("failed", "rejected")
+                   and (urlparse(d["website"]).hostname or "").removeprefix("www.") == host for d in recent):
+                raise BuildError("A demo for this website was already requested in the last week.")
+        folder_id = request["folder_id"]
+        if not demo and request["reuse_demo_crawl"]:
+            folder_id = folder_id or demo_crawl(homepage.url)
+            db.update(request_id, folder_id=folder_id, reuse_demo_crawl=False)
         result = build(
             request["company"],
             request["website"],
             facts=facts_text(request["facts"]),
             files=request["files"],
             demo=demo,
-            # Set when the intake form found a demo of this site: its crawl is reused.
-            folder_id=request["folder_id"],
+            folder_id=folder_id,
             industry_doc=industry and industry_doc_entry(industry["name"], industry["doc_id"]),
             on_progress=on_progress,
+            homepage=homepage,
         )
-    except BuildError as e:
+    except (BuildError, WebsiteError) as e:
         # An expected problem, such as a blocked site or a rejected file. The message is readable as-is.
         log.info("Request %s failed: %s", request_id, e)
         fail(request, str(e))
@@ -224,15 +313,44 @@ def process(request):
 
 
 def main():
-    recover_interrupted()
-    log.info("Worker started; checking for requests every %s seconds", POLL_SECONDS)
+    recovered = False
     while True:
-        write_new_industries()
-        request = db.claim_next()
-        if request is None:
+        request = None
+        try:
+            # Bad mail configuration must not consume a queue full of demos before anyone
+            # notices. Retry without claiming work, so a temporary startup problem is safe.
+            smtp_settings()
+            if not recovered:
+                recover_interrupted()
+                db.recover_deliveries()
+                recovered = True
+                log.info("Worker started; checking for requests every %s seconds", POLL_SECONDS)
+            # One delivery per loop before one build prevents either queue starving the other.
+            request = db.claim_delivery()
+            if request is not None:
+                deliver_demo(request)
+            request = None
+            write_new_industries()
+            request = db.claim_next()
+            if request is None:
+                time.sleep(POLL_SECONDS)
+                continue
+            process(request)
+        except Exception:
+            # The build has its own error handling, but lookups, finalization, and even
+            # recording a failure can fail too. None should terminate the queue loop.
+            error = "Unexpected worker error:\n" + traceback.format_exc()
+            log.exception("Worker iteration failed; retrying in %s seconds", POLL_SECONDS)
+            if request is not None:
+                try:
+                    saved = db.get_request(request["id"])
+                    if saved and saved["delivery_status"] == "sending":
+                        db.update(request["id"], delivery_status="uncertain", delivery_error=error)
+                    elif saved and saved["status"] not in ("demo_ready", "demo_sent"):
+                        db.update(request["id"], status="failed", error=error)
+                except Exception:
+                    log.exception("Couldn't save the failure for request %s", request["id"])
             time.sleep(POLL_SECONDS)
-            continue
-        process(request)
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@
     <h1>One simple <em>monthly subscription.</em></h1>
     <p class="lead">Your Answer Agent, installed on your website and improved by our team every month. No contract, and standard setup is free.</p>
     <div class="actions">
-      <a class="button" href="{{ url_for('intake') }}">Try it free for 7 days</a>
+      <a class="button" href="{{ url_for('intake') }}">Try it free for 30 days</a>
       <a class="button ghost" href="{{ url_for('demo_form') }}">See a free demo</a>
     </div>
   </div>
@@ -138,48 +138,54 @@
 
 <section class="section">
   <h2>Frequently asked questions</h2>
+  {# Each question opens to show its answer. The two columns stack separately, so opening one
+     doesn't stretch the question beside it. #}
   <div class="faq">
     <div>
-      <h3>How does setup work?</h3>
-      <p>You fill out a short form about your business. We read your website, build your agent, test it, and install it on your site. Standard setup is free.</p>
+      <details>
+        <summary>How does setup work?</summary>
+        <p>You fill out a short form about your business. We read your website, build your agent, test it, and install it on your site. Standard setup is free.</p>
+      </details>
+      {# DRAFT: confirm how the trial works before going live. #}
+      <details>
+        <summary>How does the free trial work?</summary>
+        <p>Your agent runs on your website for 7 days at no charge. If you decide not to continue, we switch it off.</p>
+      </details>
+      {# DRAFT: confirm the usage limit before going live, and add a number if there is one. #}
+      <details>
+        <summary>Are there usage limits?</summary>
+        <p>Normal use is included. If your website gets unusually heavy traffic, we'll talk with you before anything changes.</p>
+      </details>
+      <details>
+        <summary>Do I need TouchStone?</summary>
+        <p>No. The Answer Agent works on its own. TouchStone subscribers also get a monthly Business Process Improvement Report.</p>
+      </details>
     </div>
     <div>
-      <h3>Will it work with my website?</h3>
-      <p>It works on any site that lets you add a small piece of code, including WordPress, Squarespace, Wix, Shopify and custom sites. We can install it for you.</p>
-    </div>
-    {# DRAFT: confirm how the trial works before going live. #}
-    <div>
-      <h3>How does the free trial work?</h3>
-      <p>Your agent runs on your website for 7 days at no charge. If you decide not to continue, we switch it off.</p>
-    </div>
-    <div>
-      <h3>Is there a contract?</h3>
-      <p>No. The subscription is month-to-month at $199 a month.</p>
-    </div>
-    {# DRAFT: confirm the usage limit before going live, and add a number if there is one. #}
-    <div>
-      <h3>Are there usage limits?</h3>
-      <p>Normal use is included. If your website gets unusually heavy traffic, we'll talk with you before anything changes.</p>
-    </div>
-    {# DRAFT: confirm the cancellation terms before going live. #}
-    <div>
-      <h3>How do I cancel?</h3>
-      <p>Tell us any time before your next billing date. Your agent keeps working until the end of that month, and you won't be charged again.</p>
-    </div>
-    <div>
-      <h3>Do I need TouchStone?</h3>
-      <p>No. The Answer Agent works on its own. TouchStone subscribers also get a monthly Business Process Improvement Report.</p>
-    </div>
-    <div>
-      <h3>Will it make things up?</h3>
-      <p>No. It answers from your website and the information you give us. When it isn't sure, it offers to connect the visitor with your team.</p>
+      <details>
+        <summary>Will it work with my website?</summary>
+        <p>It works on any site that lets you add a small piece of code, including WordPress, Squarespace, Wix, Shopify and custom sites. We can install it for you.</p>
+      </details>
+      <details>
+        <summary>Is there a contract?</summary>
+        <p>No. The subscription is month-to-month at $199 a month.</p>
+      </details>
+      {# DRAFT: confirm the cancellation terms before going live. #}
+      <details>
+        <summary>How do I cancel?</summary>
+        <p>Tell us any time before your next billing date. Your agent keeps working until the end of that month, and you won't be charged again.</p>
+      </details>
+      <details>
+        <summary>Will it make things up?</summary>
+        <p>No. It answers from your website and the information you give us. When it isn't sure, it offers to connect the visitor with your team.</p>
+      </details>
     </div>
   </div>
 </section>
 
 <section class="band">
   <h2>Start your free trial</h2>
-  <p>7 days free. Free standard setup. Month-to-month subscription.</p>
+  <p>30 days free. Free standard setup. Month-to-month subscription.</p>
   <a class="button" href="{{ url_for('intake') }}">Start your free trial</a>
 </section>
 {% endblock %}

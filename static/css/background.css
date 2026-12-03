@@ -1,0 +1,30 @@
+/* Link this stylesheet and add 'soft-ribbons' to the existing hero section.
+   The decorative layer is embedded here, so no image or script is needed. */
+.soft-ribbons {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  background-color: #fff;
+}
+
+.soft-ribbons::before {
+  content: "";
+  position: absolute;
+  inset: -8% 0;
+  z-index: -1;
+  pointer-events: none;
+  background: url("soft-ribbons.png");
+  animation: touchstone-soft-ribbons-drift 20s ease-in-out infinite;
+}
+
+@keyframes touchstone-soft-ribbons-drift {
+  0%, 100% { transform: translateY(0); }
+  25% { transform: translateY(2.3%); }
+  75% { transform: translateY(-2.3%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .soft-ribbons::before {
+    animation: none;
+  }
+}

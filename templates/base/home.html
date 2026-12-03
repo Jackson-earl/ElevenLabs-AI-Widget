@@ -1,97 +1,131 @@
 {% extends "base/site.html" %}
 {% block title %}Touchstone AI Automations: an AI assistant for your website{% endblock %}
 {% block content %}
-<section class="hero-split">
-  <div class="hero-copy">
-    <span class="pill">Voice and chat for your website</span>
-    <h1>Answers your customers. <em>Day and night.</em></h1>
-    <p class="lead">An AI assistant that has read your website and knows your industry. It answers questions by voice or chat, and passes interested customers to your team.</p>
-    {# The same form as the free demo page. Errors show on that page, with what was typed here. #}
-    <form class="form" method="post" action="{{ url_for('demo_submit') }}">
-      <input type="text" name="website" placeholder="yourcompany.com" aria-label="Your website" required>
-      <input type="email" name="email" placeholder="Email" aria-label="Your email" required>
-      {# A trap for spam bots: moved off-screen and skipped by the Tab key, so people never fill it in. #}
-      <div class="trap" aria-hidden="true">
-        <label for="leave_empty">Leave this empty</label>
-        <input type="text" id="leave_empty" name="leave_empty" tabindex="-1" autocomplete="off">
-      </div>
-      <button class="button" type="submit">Get my demo</button>
-    </form>
-    <p class="fine col-2">Free. Ready in about 10 minutes.<span class="fine col-8" style="font-weight: bold;"> No credit card required.</span></p>
-  </div>
-
-  {# A picture of the assistant on a client's site, drawn in HTML so it stays sharp and follows the
-     theme. The script below plays it: the site is read, then a customer chats with the assistant.
-     It is only an illustration, so screen readers skip it and it ignores clicks. The chat panel
-     copies the ElevenLabs widget clients get, without its "Powered by" line. #}
-  <div class="site" aria-hidden="true" data-hero-demo>
-    <div class="site-bar"><i></i><i></i><i></i><span data-url>riveraplumbing.com (example)</span></div>
-    <div class="site-body">
-      <div class="bar" style="width:40%;height:12px"></div>
-      <div class="bar" style="width:70%"></div>
-      <div class="bar" style="width:55%"></div>
-      <div class="bar" style="width:62%;margin-top:14px"></div>
-      <div class="bar" style="width:48%"></div>
-      <div class="crawl">
-        <span data-crawl-label>Assistant ready</span>
-        <div class="crawl-track"><div class="crawl-fill" data-crawl-fill></div></div>
-      </div>
-      <div class="el" data-widget>
-        <div class="el-panel">
-          <div class="el-top">
-            <span class="el-avatar">{% include "base/mark.svg" %}</span>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
-          </div>
-          <div class="el-log" data-log>
-            <p>Hi! I'm the Rivera Plumbing assistant. What can I help you with today?</p>
-            <p class="el-user">Do you work weekends?</p>
-            <p>Yes. We're open 7 days a week, and a plumber can usually reach you within two hours.</p>
-          </div>
-          <div class="el-input">
-            <span class="el-placeholder" data-input>Send a message...</span>
-            <div class="el-buttons">
-              <span class="el-round"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg></span>
-              <span class="el-send" data-send><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span>
+<section>
+    <div class="hero-split">
+        <div class="hero-copy">
+            <span class="pill">Voice and chat for your website</span>
+            <h1>Answers your customers. <em>Day and night.</em></h1>
+            <p class="lead">An AI assistant that has read your website and knows your industry. It answers questions by voice or chat, and passes interested customers to your team.</p>
+            {# The same form as the free demo page. Errors show on that page, with what was typed here. #}
+            <form class="form" method="post" action="{{ url_for('demo_submit') }}">
+            <input type="text" name="website" placeholder="yourcompany.com" aria-label="Your website" required>
+            <input type="email" name="email" placeholder="Email" aria-label="Your email" required>
+            {# A trap for spam bots: moved off-screen and skipped by the Tab key, so people never fill it in. #}
+            <div class="trap" aria-hidden="true">
+                <label for="leave_empty">Leave this empty</label>
+                <input type="text" id="leave_empty" name="leave_empty" tabindex="-1" autocomplete="off">
             </div>
-          </div>
+            <button class="button" type="submit">Get my demo</button>
+            </form>
+            <p class="fine col-2">Free. Ready in about 10 minutes.<span class="fine col-8" style="font-weight: bold;"> No credit card required.</span></p>
         </div>
-        <span class="el-collapse"><span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></span>
-      </div>
+
+        {# A picture of the assistant on a client's site, drawn in HTML so it stays sharp and follows the
+            theme. The script below plays it: the site is read, then a customer chats with the assistant.
+            It is only an illustration, so screen readers skip it and it ignores clicks. The chat panel
+            copies the ElevenLabs widget clients get, without its "Powered by" line. #}
+        <div class="site" aria-hidden="true" data-hero-demo>
+            <div class="site-bar"><i></i><i></i><i></i><span data-url>riveraplumbing.com (example)</span></div>
+            <div class="site-body">
+            <div class="bar" style="width:40%;height:12px"></div>
+            <div class="bar" style="width:70%"></div>
+            <div class="bar" style="width:55%"></div>
+            <div class="bar" style="width:62%;margin-top:14px"></div>
+            <div class="bar" style="width:48%"></div>
+            <div class="crawl">
+                <span data-crawl-label>Assistant ready</span>
+                <div class="crawl-track"><div class="crawl-fill" data-crawl-fill></div></div>
+            </div>
+            <div class="el" data-widget>
+                <div class="el-panel">
+                <div class="el-top">
+                    <span class="el-avatar">{% include "base/mark.svg" %}</span>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+                </div>
+                <div class="el-log" data-log>
+                    <p>Hi! I'm the Rivera Plumbing assistant. What can I help you with today?</p>
+                    <p class="el-user">Do you work weekends?</p>
+                    <p>Yes. We're open 7 days a week, and a plumber can usually reach you within two hours.</p>
+                </div>
+                <div class="el-input">
+                    <span class="el-placeholder" data-input>Send a message...</span>
+                    <div class="el-buttons">
+                    <span class="el-round"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg></span>
+                    <span class="el-send" data-send><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span>
+                    </div>
+                </div>
+                </div>
+                <span class="el-collapse"><span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></span>
+            </div>
+            </div>
+        </div>
     </div>
-  </div>
 </section>
 
+{# The nav's "How it works" link jumps here until there is a How it works page. #}
 <section class="section soft" id="how">
-  <h2>How it works</h2>
-  {% include "base/how_steps.html" %}
-</section>
-
-{# What the assistant knows and what it won't do. Each line matches a rule in system_prompt()
-   in backend/build_agent.py, so change both together. #}
-<section class="section">
-  <h2>Knows your business. <em>Stays on script.</em></h2>
-  <div class="features">
-    <div class="feature">
-      <span class="icon"><svg viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/></svg></span>
-      <h3>Your company</h3>
-      <p>It reads your website, plus any price lists, FAQs, and policies you send.</p>
+  <span class="pill">What it does</span>
+  <h2 style="margin-bottom: 8px;">What can your <em>Answer Agent</em> do?</h2>
+  <div class="abilities">
+    <div class="ability">
+      <span class="icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+      Answer customer questions 24/7
     </div>
-    <div class="feature">
-      <span class="icon"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6"/></svg></span>
-      <h3>Your industry</h3>
-      <p>It also knows the questions customers usually ask in your field, and ties each answer back to you.</p>
+    <div class="ability">
+      <span class="icon"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
+      Engage visitors through voice or text
     </div>
-    <div class="feature">
-      <span class="icon"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg></span>
-      <h3>Nothing off-script</h3>
-      <p>It never makes up prices or promises, and avoids competitors and any topic you rule out. When unsure, it hands off to your team.</p>
+    <div class="ability">
+      <span class="icon"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/></svg></span>
+      Generate leads and capture contact information
+    </div>
+    <div class="ability">
+      <span class="icon"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg></span>
+      Reduce employee workload
+    </div>
+    <div class="ability">
+      <span class="icon"><svg viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg></span>
+      Provide information about your products and services
+    </div>
+    <div class="ability">
+      <span class="icon"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg></span>
+      Continually improve its knowledge
     </div>
   </div>
 </section>
 
-<section class="band">
-  <h2>Hear it on your website.</h2>
-  <a class="button" href="{{ url_for('demo_form') }}">Get a free demo</a>
+<section class="section dark">
+  <h2>More than a chatbot. <em>A fully managed service.</em></h2>
+  <p class="sub">We don't just install your Answer Agent. Every month, we build its knowledge, develop your resource center, review customer conversations and improve its performance.</p>
+  <ol class="timeline">
+    <li><b>1</b><strong>Build its knowledge</strong><span>Add what your customers are asking about</span></li>
+    <li><b>2</b><strong>Develop your resource center</strong><span>FAQs, articles and helpful information</span></li>
+    <li><b>3</b><strong>Review customer conversations</strong><span>See what customers ask and where answers fall short</span></li>
+    <li><b>4</b><strong>Improve its performance</strong><span>Refine answers and report back to you</span></li>
+  </ol>
+  <a class="button" href="{{ url_for('pricing') }}">View pricing &amp; monthly services</a>
+</section>
+
+<section class="section">
+  <div class="touchstone">
+    <span class="touchstone-mark">{% include "base/mark.svg" %}</span>
+    <div>
+      <h2>Do you have a <em>TouchStone</em> account?</h2>
+      <p>TouchStone subscribers receive additional monthly recommendations for improving their business processes, employee training, sales and customer service.</p>
+      <p class="fine">Don't have a TouchStone account? Discover how TouchStone helps you build the foundation for successful AI automation.</p>
+    </div>
+    <a class="button ghost" href="https://www.businessdesigncorp.com" target="_blank" rel="noopener">Learn more about TouchStone</a>
+  </div>
+
+  {# The free trial goes to the intake form until there is a separate trial signup. #}
+  <div class="cta">
+    <div>
+      <h2>Ready to get started?</h2>
+      <p class="lead">Let us build your customized Answer Agent.</p>
+    </div>
+    <a class="button" href="{{ url_for('intake') }}">Start your free 30-day trial</a>
+  </div>
 </section>
 
 {# Plays the example in the picture at the top. Visitors who turn off motion see it still. #}

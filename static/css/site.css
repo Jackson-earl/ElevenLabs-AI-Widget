@@ -48,7 +48,7 @@ h1 em { font-style: normal; color: var(--accent-text); }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 
 /* The home page hero: the text and demo form on the left, the example website on the right. */
-.hero-split { display: grid; grid-template-columns: 1fr 1.1fr; gap: 56px; align-items: center; max-width: 1100px; margin: 0 auto; padding: 48px 24px 72px; }
+.hero-split { display: grid; grid-template-columns: 0.1fr 1.1fr; gap: 58px; align-items: center; max-width: 1100px; margin: 0 auto; padding: 48px 24px 72px; }
 .hero-copy { display: grid; justify-items: start; gap: 22px; }
 .hero-copy .lead { max-width: 46ch; }
 .hero-copy .form { max-width: 520px; }
@@ -58,6 +58,36 @@ h1 em { font-style: normal; color: var(--accent-text); }
 /* The sound wave above the demo form. */
 .wave { display: flex; align-items: center; gap: 4px; height: 36px; }
 .wave i { width: 4px; border-radius: 2px; background: var(--accent); }
+
+/* Add flow-lines to your existing hero section. */
+.flow-lines {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  background-color: #fff;
+}
+
+.flow-lines::before {
+  position: absolute;
+  inset: 30% 0;
+  z-index: -1;
+  pointer-events: none;
+  content: "";
+  background: url("ocean-flow-lines.png") center bottom / 100% 45% no-repeat;
+  filter: blur(1.5px);
+  animation: none;
+}
+
+@keyframes touchstone-flow-lines {
+  from { background-position: 0 0; }
+  to { background-position: 100% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flow-lines::before {
+    animation: none;
+  }
+}
 
 /* ---------------------------------------------------------------- Demo form */
 
@@ -103,13 +133,49 @@ h2 { font-size: 30px; line-height: 1.15; font-weight: 800; letter-spacing: -0.02
 .step { display: grid; justify-items: center; gap: 8px; font-size: 15px; font-weight: 600; text-align: center; }
 h2 em { font-style: normal; color: var(--accent-text); }
 
-/* Three short descriptions in a row, such as what the assistant knows. */
-.features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; width: 100%; max-width: 960px; margin: 0 auto; }
+/* A card with an icon, a heading and a short description, such as the pricing page's monthly work. */
 .feature { display: grid; align-content: start; gap: 10px; padding: 24px; border-radius: 20px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
 .feature h3 { margin: 0; font-size: 17px; }
 .feature p { font-size: 14px; color: var(--muted); }
 .icon { width: 44px; height: 44px; border-radius: 999px; display: grid; place-items: center; color: var(--accent-text); background: var(--accent-soft); }
 .icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------------------------------------------------------------- Home page sections */
+
+.section > .pill { justify-self: center; }
+
+/* What the Answer Agent can do: six cards, each an icon and one line. */
+.abilities { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; width: 100%; max-width: 1052px; margin: 0 auto; }
+.ability { display: flex; align-items: center; gap: 18px; padding: 28px; font-size: 16px; font-weight: 600; border-radius: 20px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.ability .icon { flex: none; }
+
+/* A dark section, such as the managed service. */
+.dark { justify-items: center; color: var(--band-text); background: var(--band); }
+.dark h2 em { color: var(--accent); }
+.dark .sub { color: #b9c7ca; }
+.dark .button { margin-top: 8px; }
+
+/* The monthly service as numbered steps joined by a line. */
+.timeline { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; width: 100%; max-width: 1052px; margin: 12px 0 0; padding: 0; list-style: none; }
+.timeline li { position: relative; display: grid; align-content: start; gap: 8px; }
+/* The line from each step's number to the next step's. */
+.timeline li:not(:last-child)::after { content: ""; position: absolute; top: 20px; left: 42px; right: -24px; height: 2px; background: #46575a; }
+.timeline b { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: var(--on-accent); background: var(--accent); }
+.timeline strong { font-size: 17px; }
+.timeline span { font-size: 14px; color: #b9c7ca; }
+
+/* The TouchStone card: the logo, the text, and its button in a row. */
+.touchstone { display: grid; grid-template-columns: auto 1fr auto; gap: 28px; align-items: center; width: 100%; max-width: 1052px; margin: 0 auto; padding: 36px 40px; border-radius: 24px; background: var(--surface); box-shadow: 0 0 0 1px var(--line), 0 24px 48px -30px rgb(0 0 0 / 0.4); }
+.touchstone > div { display: grid; gap: 10px; }
+.touchstone h2 { font-size: 26px; text-align: left; }
+.touchstone p:not(.fine) { color: var(--muted); }
+.touchstone-mark { width: 64px; height: 64px; border-radius: 20px; display: grid; place-items: center; color: var(--on-accent); background: var(--accent); }
+.touchstone-mark svg { width: 28px; height: 28px; }
+
+/* The pale "Ready to get started?" panel at the bottom. */
+.cta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 24px; width: 100%; max-width: 1052px; margin: 24px auto 0; padding: 44px 48px; border-radius: 28px; background: var(--accent-soft); }
+.cta > div { display: grid; gap: 8px; }
+.cta h2 { text-align: left; }
 
 /* ---------------------------------------------------------------- Example website */
 
@@ -202,10 +268,38 @@ h2 em { font-style: normal; color: var(--accent-text); }
 .split .report { max-width: none; }
 .touchstone-more { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; width: 100%; padding-top: 18px; border-top: 1px solid var(--line); }
 
-.faq { display: grid; grid-template-columns: 1fr 1fr; gap: 0 48px; width: 100%; max-width: 980px; margin: 0 auto; }
-.faq > div { padding: 18px 0; border-top: 1px solid var(--line); }
-.faq h3 { margin: 0 0 6px; font-size: 16px; }
-.faq p { font-size: 14px; color: var(--muted); }
+/* The FAQ: two columns of questions that open like a dropdown, with a line between each. */
+.faq { display: grid; grid-template-columns: 1fr 1fr; gap: 0 48px; align-items: start; width: 100%; max-width: 980px; margin: 0 auto; }
+.faq details { border-bottom: 1px solid var(--line); }
+.faq > div > details:first-of-type { border-top: 1px solid var(--line); }
+.faq summary { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 18px 4px; font-size: 16px; font-weight: 600; cursor: pointer; list-style: none; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: ""; flex: none; width: 18px; height: 18px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2310191b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat; transition: transform 0.2s; }
+.faq details[open] summary::after { transform: rotate(180deg); }
+.faq summary:hover { color: var(--accent-text); }
+.faq summary:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; border-radius: 6px; }
+.faq details p { padding: 0 4px 18px; font-size: 14px; color: var(--muted); }
+
+/* ---------------------------------------------------------------- About us page */
+
+/* The headline is long, so it is smaller and wider than other pages' headlines. */
+.about-top { grid-template-columns: 1.2fr 1.1fr; }
+.about-top h1 { max-width: 14ch; font-size: 46px;}
+.about-top .amount b { color: var(--accent-text); }
+
+
+/* ---------------------------------------------------------------- How it works page */
+
+/* The four steps as numbered cards, two by two, then one column on phones. */
+.how-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; width: 100%; max-width: 760px; margin: 0 auto; padding: 0; list-style: none; }
+.how-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.how-num { font-size: 32px; line-height: 1; font-weight: 800; letter-spacing: -0.02em; color: var(--accent-text); font-variant-numeric: tabular-nums; }
+/* A closing band whose heading is a sentence or two, not a few words. */
+.band-wide h2 { max-width: 32ch; text-wrap: balance; }
+/* Long button labels, such as the About us link, wrap on phones instead of running off the screen. */
+.band-wide .button { white-space: normal; text-align: center; }
+
+
 
 /* ---------------------------------------------------------------- Phones */
 
@@ -215,7 +309,14 @@ h2 em { font-style: normal; color: var(--accent-text); }
 @media (max-width: 860px) {
   .split { grid-template-columns: 1fr; gap: 32px; max-width: 640px; }
   .hero-split { grid-template-columns: 1fr; gap: 40px; max-width: 640px; padding-top: 36px; }
-  .features { grid-template-columns: 1fr; max-width: 520px; }
+  .abilities { grid-template-columns: 1fr 1fr; }
+  .touchstone { grid-template-columns: auto 1fr; }
+  .touchstone > .button { grid-column: 2; justify-self: start; }
+  /* The steps stack, with the line running down between the numbers. */
+  .timeline { grid-template-columns: 1fr; max-width: 520px; }
+  .timeline li { grid-template-columns: 42px 1fr; column-gap: 16px; row-gap: 2px; }
+  .timeline b { grid-row: span 2; }
+  .timeline li:not(:last-child)::after { top: 42px; bottom: -24px; left: 20px; right: auto; width: 2px; height: auto; }
 }
 
 @media (max-width: 600px) {
@@ -227,6 +328,7 @@ h2 em { font-style: normal; color: var(--accent-text); }
   .amount b { font-size: 48px; }
   .report { padding: 18px; }
   .stats, .report-cols, .faq { grid-template-columns: 1fr; }
+  .faq > div + div > details:first-of-type { border-top: 0; }
   h1 { font-size: 36px; }
   h2 { font-size: 24px; }
   .lead { font-size: 16px; }
@@ -235,8 +337,14 @@ h2 em { font-style: normal; color: var(--accent-text); }
   .section, .band { padding: 40px 16px; }
   .steps { gap: 8px; padding: 0 12px 40px; }
   .step { font-size: 13px; }
-  .features { grid-template-columns: 1fr; gap: 12px; }
   .feature { padding: 20px; }
+  .abilities { grid-template-columns: 1fr; gap: 12px; }
+  .ability { padding: 18px; }
+  .touchstone { grid-template-columns: 1fr; gap: 18px; padding: 24px; }
+  .touchstone > .button { grid-column: auto; }
+  .touchstone h2 { font-size: 22px; }
+  .cta { padding: 28px 24px; }
+  .cta .button { flex: 1; }
   .site-body { height: 420px; padding: 16px; }
   .el { left: 12px; right: 12px; }
   .el-panel { width: 100%; }
@@ -244,5 +352,6 @@ h2 em { font-style: normal; color: var(--accent-text); }
 
 @media (prefers-reduced-motion: reduce) {
   .button:active { transform: none; }
+  .faq summary::after { transition: none; }
   .el, .el-log > *, .el-typing i { animation: none; transition: none; }
 }
