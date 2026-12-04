@@ -131,16 +131,18 @@ def to_dict(row):
 
 
 def add_request(company, website, contact_email, facts=None, files=None, kind="client", folder_id=None,
-                industry_id=None, first_name="", last_name="", phone=""):
+                industry_id=None, first_name="", last_name="", phone="", reuse_demo_crawl=True):
     """Save a new request with status 'queued' and return its id. folder_id is a crawl the
-    build should reuse instead of crawling the site again."""
+    build should reuse instead of crawling the site again. reuse_demo_crawl lets the worker
+    look for a demo crawl of the same site when it builds."""
     now = time.time()
     with connect() as db:
         cursor = db.execute(
             "INSERT INTO requests (created_at, updated_at, company, website, contact_email, facts, files, kind,"
-            " folder_id, industry_id, first_name, last_name, phone) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " folder_id, industry_id, first_name, last_name, phone, reuse_demo_crawl)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (now, now, company, website, contact_email, json.dumps(facts or {}), json.dumps(files or []), kind,
-             folder_id, industry_id, first_name, last_name, phone),
+             folder_id, industry_id, first_name, last_name, phone, int(reuse_demo_crawl)),
         )
         return cursor.lastrowid
 
@@ -218,6 +220,22 @@ def claim_delivery():
         )
         return to_dict(db.execute("SELECT * FROM requests WHERE id = ?", (row["id"],)).fetchone())
 
+def retry_delivery(request_id):
+    """Queue a live demo's email to be sent again, and return whether it was queued.
+
+    Refuses an expired or unbuilt demo, and one whose email is already pending or sending,
+    so the admin's Resend button can never send two copies at once."""
+    now = time.time()
+    with connect() as db:
+        cursor = db.execute(
+            "UPDATE requests SET delivery_status = 'pending', delivery_attempts = 0, delivery_next_at = 0, "
+            "delivery_error = NULL, updated_at = ? WHERE id = ? AND kind = 'demo' "
+            "AND status IN ('demo_ready', 'demo_sent') AND delivery_status NOT IN ('pending', 'sending') "
+            "AND demo_expires_at > ? AND demo_token IS NOT NULL AND demo_token != '' "
+            "AND agent_id IS NOT NULL AND agent_id != ''",
+            (now, request_id, now),
+        )
+        return cursor.rowcount == 1
 
 def delete_request(request_id):
     with connect() as db:
