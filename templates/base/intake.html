@@ -32,6 +32,8 @@
 
     <label for="email">Your email <span class="hint">We'll send your assistant here when it's ready.</span></label>
     <input type="email" id="email" name="email" value="{{ form.get('email', '') }}" required>
+    {# Set after a "Did you mean...?" warning, so submitting the same address again accepts it. #}
+    {% if confirm_email %}<input type="hidden" name="email_confirmed" value="{{ confirm_email }}">{% endif %}
     
     <label for="phone">Phone number <span class="hint">Include your country code, such as +1.</span></label>
     <input type="tel" id="phone" name="phone" value="{{ form.get('phone', '') }}" autocomplete="tel" maxlength="30" required>

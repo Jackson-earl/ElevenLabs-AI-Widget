@@ -12,6 +12,8 @@
   <form class="form" method="post">
     <input type="text" name="website" value="{{ form.get('website', '') }}" placeholder="yourcompany.com" aria-label="Your website" required>
     <input type="email" name="email" value="{{ form.get('email', '') }}" placeholder="Email" aria-label="Your email" required>
+    {# Set after a "Did you mean...?" warning, so submitting the same address again accepts it. #}
+    {% if confirm_email %}<input type="hidden" name="email_confirmed" value="{{ confirm_email }}">{% endif %}
     {# A trap for spam bots: moved off-screen and skipped by the Tab key, so people never fill it in. #}
     <div class="trap" aria-hidden="true">
       <label for="leave_empty">Leave this empty</label>

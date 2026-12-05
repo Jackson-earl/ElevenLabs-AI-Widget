@@ -147,9 +147,11 @@ Thanks,
 """
 
 
-def fail(request, error):
+def fail(request, error, notify=True):
+    """Mark a request failed. notify=False skips the demo failure email, for a website that
+    couldn't be reached: the address was never confirmed, so don't email a stranger about it."""
     db.update(request["id"], status="failed", error=error)
-    if request["kind"] != "demo":
+    if request["kind"] != "demo" or not notify:
         return
     # Someone is waiting for a demo email, so tell them instead of leaving them wondering.
     # The real reason stays in the admin page; they get a plain message.
@@ -289,7 +291,7 @@ def process(request):
     except (BuildError, WebsiteError) as e:
         # An expected problem, such as a blocked site or a rejected file. The message is readable as-is.
         log.info("Request %s failed: %s", request_id, e)
-        fail(request, str(e))
+        fail(request, str(e), notify=not isinstance(e, WebsiteError))
         return
     except Exception:
         # A bug or a network outage. Save the full traceback so you can debug it, and keep running.

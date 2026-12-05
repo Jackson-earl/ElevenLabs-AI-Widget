@@ -19,6 +19,7 @@ import time
 import uuid
 from urllib.parse import urlparse
 
+from email_validator import EmailNotValidError, validate_email
 from flask import Flask, Response, abort, flash, redirect, render_template, request, send_file, session, url_for
 from werkzeug.utils import secure_filename
 from keap import KeapError, sync_request
@@ -27,7 +28,7 @@ import db
 from build_agent import (DEMO_DAYS, FACT_FIELDS, FILE_TYPES, MAX_FILE_BYTES, PUBLIC_URL, BuildError, add_industry_doc,
                          create_industry_doc, delete, embed_code, facts_text, set_allowed_domains,
                          update_text_doc)
-from public_web import WebsiteError, normalize_url
+from public_web import WebsiteError, validate_public_url
 
 # The repository root, one folder up from this file. templates/, static/ and uploads/ are there.
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -41,6 +42,52 @@ app.config["MAX_CONTENT_LENGTH"] = MAX_FILES * MAX_FILE_BYTES + 1024 * 1024
 # SECRET_KEY shared by every web process in production; random keys are only for local testing.
 app.secret_key = os.environ.get("SECRET_KEY") or os.urandom(32)
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+
+# Popular mailbox providers, to catch typos such as gmial.com or gmail.con.
+COMMON_EMAIL_DOMAINS = ["gmail.com", "yahoo.com", "hotmail.com", "outlook.com", "icloud.com", "aol.com", "live.com",
+                        "msn.com", "me.com", "mail.com", "ymail.com", "comcast.net", "att.net", "verizon.net",
+                        "sbcglobal.net", "protonmail.com", "proton.me", "gmx.com"]
+
+
+class EmailTypo(ValueError):
+    """The address looks like a misspelled popular provider. The form asks the person to check it,
+    and accepts the same address if they submit it again."""
+
+
+def typo_distance(a, b):
+    """Letters added, removed, changed, or swapped with a neighbor to turn a into b."""
+    rows = [list(range(len(b) + 1))]
+    for i, x in enumerate(a, 1):
+        row = [i]
+        for j, y in enumerate(b, 1):
+            row.append(min(rows[-1][j] + 1, row[j - 1] + 1, rows[-1][j - 1] + (x != y)))
+            if i > 1 and j > 1 and x == b[j - 2] and a[i - 2] == y:
+                row[j] = min(row[j], rows[-2][j - 2] + 1)
+        rows.append(row)
+    return rows[-1][-1]
+
+
+def check_email(email, confirmed=""):
+    """Return the address to save, or raise ValueError with a message for the form.
+
+    Checks the spelling of the address, suggests a fix for typos in popular providers (unless
+    the person already confirmed this exact address), and looks up the domain's mail servers,
+    so made-up and misspelled domains are refused before anything is emailed to them."""
+    try:
+        address = validate_email(email, check_deliverability=False)
+    except EmailNotValidError as e:
+        raise ValueError(f"That email address doesn't look right. {e}") from None
+    domain = address.domain.lower()
+    if domain not in COMMON_EMAIL_DOMAINS and email != confirmed:
+        for common in COMMON_EMAIL_DOMAINS:
+            # Short domains get one slip, so a real address like joe@acme.com isn't taken for me.com.
+            if typo_distance(domain, common) <= (2 if len(common) >= 9 else 1):
+                raise EmailTypo(f"Did you mean {address.local_part}@{common}? If {email} is right, "
+                                "submit the form again.")
+    try:
+        return validate_email(email, check_deliverability=True, timeout=10).normalized
+    except EmailNotValidError as e:
+        raise ValueError(f"We can't send email to that address. {e}") from None
 
 
 @app.get("/")
@@ -75,9 +122,10 @@ def about():
 def submit():
     form = request.form
 
-    def show_error(message):
+    def show_error(message, confirm_email=None):
         # Show the form again with the client's answers still filled in.
-        return render_template("base/intake.html", fields=FACT_FIELDS, form=form, error=message), 400
+        return render_template("base/intake.html", fields=FACT_FIELDS, form=form, error=message,
+                               confirm_email=confirm_email), 400
 
     company = form.get("company", "").strip()
     website = form.get("website", "").strip()
@@ -97,8 +145,10 @@ def submit():
         return show_error("Please fill in your company name, industry, website, and email.")
     if len(industry) > 60:
         return show_error("Please describe your industry in a few words, such as \"Plumbing\" or \"Dental clinic\".")
-    if "@" not in email or "." not in email.split("@")[-1]:
-        return show_error("That email address doesn't look right.")
+    try:
+        email = check_email(email, form.get("email_confirmed", ""))
+    except ValueError as e:
+        return show_error(str(e), confirm_email=email if isinstance(e, EmailTypo) else None)
 
     uploads = [f for f in request.files.getlist("files") if f.filename]
     if len(uploads) > MAX_FILES:
@@ -107,10 +157,11 @@ def submit():
         if os.path.splitext(f.filename)[1].lower() not in FILE_TYPES:
             return show_error(f"{f.filename}: please upload PDF, Word (.docx), text, Markdown, HTML, or EPUB files.")
 
-    # Only parse here. DNS and website reads belong in the worker: a slow customer site
-    # must not occupy the web processes that serve everyone else's forms and demos.
+    # Look the address up here, so a website that doesn't exist is refused before it's saved.
+    # Only DNS, with a 10-second limit: reading the site itself belongs in the worker, so a slow
+    # customer site can't occupy the web processes that serve everyone else's forms and demos.
     try:
-        website = normalize_url(website)
+        website = validate_public_url(website)
     except WebsiteError as e:
         return show_error(str(e))
 
@@ -154,7 +205,8 @@ MAX_DEMOS_PER_DAY = int(os.environ.get("MAX_DEMOS_PER_DAY", "20"))
 # For testing: set ALLOW_REPEAT_DEMOS=1 to make demos of the same website again and again.
 # Leave it unset when the site is public, so one site can't run up your crawl and agent costs.
 ALLOW_REPEAT_DEMOS = os.environ.get("ALLOW_REPEAT_DEMOS") == "1"
-EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+# Each demo emails whatever address was typed in, so cap how many one address gets per week.
+MAX_DEMOS_PER_EMAIL = int(os.environ.get("MAX_DEMOS_PER_EMAIL", "3"))
 
 
 def site_key(website):
@@ -171,8 +223,8 @@ def demo_form():
 def demo_submit():
     form = request.form
 
-    def show_error(message):
-        return render_template("demo/demo_form.html", form=form, error=message), 400
+    def show_error(message, confirm_email=None):
+        return render_template("demo/demo_form.html", form=form, error=message, confirm_email=confirm_email), 400
 
     # A field people never see (it's moved off-screen). Bots fill in every field they find, so a
     # value here means a bot: pretend it worked and do nothing.
@@ -183,16 +235,23 @@ def demo_submit():
     email = form.get("email", "").strip()
     if not website or not email:
         return show_error("Please enter your website and your email.")
-    if not EMAIL.fullmatch(email):
-        return show_error("That email address doesn't look right.")
-
     try:
-        website = normalize_url(website)
+        email = check_email(email, form.get("email_confirmed", ""))
+    except ValueError as e:
+        return show_error(str(e), confirm_email=email if isinstance(e, EmailTypo) else None)
+
+    # A website that doesn't exist is refused here, so nothing is saved or emailed for it.
+    try:
+        website = validate_public_url(website)
     except WebsiteError as e:
         return show_error(str(e))
 
     now = time.time()
     recent = db.recent_demos(since=now - DEMO_DAYS * 24 * 3600)
+    # Demo emails go to an address nobody has confirmed, so cap how many one address can be sent.
+    if sum(d["contact_email"].lower() == email.lower() for d in recent) >= MAX_DEMOS_PER_EMAIL:
+        return show_error(f"This email address has asked for {MAX_DEMOS_PER_EMAIL} demos this week, the most we "
+                          "allow. Contact us if you need another.")
     if not ALLOW_REPEAT_DEMOS and any(site_key(d["website"]) == site_key(website) and d["status"] not in ("failed", "rejected") for d in recent):
         return show_error("We've already made a demo for this website in the last week, and emailed it to the "
                           "address entered then. Contact us if you need it sent again.")

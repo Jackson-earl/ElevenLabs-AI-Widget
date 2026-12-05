@@ -121,7 +121,7 @@ def validate_public_url(url):
     try:
         public_addresses(parts.hostname, parts.port or (443 if parts.scheme == "https" else 80))
     except OSError as e:
-        raise WebsiteError("Could not resolve the website address.") from e
+        raise WebsiteError(f"We couldn't find a website at {parts.hostname}. Check the address for typos.") from e
     return url
 
 
