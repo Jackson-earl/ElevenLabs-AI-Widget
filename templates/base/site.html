@@ -4,14 +4,32 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Touchstone AI Automations{% endblock %}</title>
+  {# What search results and link previews show under the title. Each page sets its own. #}
+  {% set description %}{% block description %}An AI assistant for your website that answers customers by voice or chat, day and night, and passes interested customers to your team.{% endblock %}{% endset %}
+  <meta name="description" content="{{ description }}">
+  <link rel="canonical" href="{{ PUBLIC_URL }}{{ request.path }}">
+  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Touchstone AI Automations">
+  <meta property="og:title" content="{{ self.title() }}">
+  <meta property="og:description" content="{{ description }}">
+  <meta property="og:url" content="{{ PUBLIC_URL }}{{ request.path }}">
+  <meta name="twitter:card" content="summary">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/site.css') }}">
+  <script charset="utf-8" type="text/javascript" src="https://api-gateway.scriptintel.io/service/visitorintel/visitorTag/286357/script.js?apiKey=Mjg2MzU3MTNmYWNlNmQtMGQ0Yi00ZTBkLThhOWUtM2ZhMzJiYjZjNmVh"></script>
 </head>
 <body>
   {% include "base/nav.html" %}
   <main>
     {% block content %}{% endblock %}
   </main>
+  
   <footer class="foot">© Touchstone AI Automations</footer>
+  <style>
+    elevenlabs-convai { top: 70px; }
+  </style>
+  <elevenlabs-convai agent-id="agent_0101m9bcsf86e4xbs3fm8qc8bw6x"></elevenlabs-convai>
+  <script src="https://unpkg.com/@elevenlabs/convai-widget-embed" async type="text/javascript"></script>
 </body>
 </html>

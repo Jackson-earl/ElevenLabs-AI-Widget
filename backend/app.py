@@ -27,7 +27,7 @@ from keap import KeapError, sync_request
 import db
 from build_agent import (DEMO_DAYS, FACT_FIELDS, FILE_TYPES, MAX_FILE_BYTES, PUBLIC_URL, BuildError, add_industry_doc,
                          create_industry_doc, delete, embed_code, facts_text, set_allowed_domains,
-                         update_text_doc)
+                         update_text_doc, possessive)
 from public_web import WebsiteError, validate_public_url
 
 # The repository root, one folder up from this file. templates/, static/ and uploads/ are there.
@@ -305,6 +305,36 @@ def too_large(_):
     return render_template("base/intake.html", fields=FACT_FIELDS, form={},
                            error="Those files are too large together. Please upload less, or smaller files."), 413
 
+# ---------------------------------------------------------------- Search engines
+
+# The pages search engines may list, by endpoint. They are the pages in sitemap.xml; every other
+# page (demo links, thank-you pages, the intake form, admin pages, errors) is sent with noindex.
+INDEXED_PAGES = ["home", "pricing", "how_it_works", "about", "demo_form"]
+
+
+@app.after_request
+def noindex_private_pages(response):
+    # A header rather than a meta tag, so it also covers demo screenshots and error pages.
+    # robots.txt must not block these pages, or search engines never see the header.
+    if request.endpoint not in [*INDEXED_PAGES, "static", "robots_txt", "sitemap"]:
+        response.headers["X-Robots-Tag"] = "noindex"
+    return response
+
+
+@app.get("/robots.txt")
+def robots_txt():
+    body = f"User-agent: *\nDisallow: /admin\n\nSitemap: {PUBLIC_URL}/sitemap.xml\n"
+    return Response(body, mimetype="text/plain")
+
+
+@app.get("/sitemap.xml")
+def sitemap():
+    urls = "".join(f"  <url><loc>{PUBLIC_URL}{url_for(page)}</loc></url>\n" for page in INDEXED_PAGES)
+    body = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{urls}</urlset>\n')
+    return Response(body, mimetype="application/xml")
+
+
 
 # ---------------------------------------------------------------- Admin pages
 
@@ -375,6 +405,7 @@ def ago(timestamp):
 def date(timestamp):
     return time.strftime("%b %d, %Y", time.localtime(timestamp))
 
+app.template_filter("possessive")(possessive)
 
 # Available in every template, for building full demo links on the admin pages.
 app.jinja_env.globals["PUBLIC_URL"] = PUBLIC_URL

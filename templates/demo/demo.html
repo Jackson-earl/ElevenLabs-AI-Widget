@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {# Demo links are private, so ask search engines not to list them if one gets shared. #}
   <meta name="robots" content="noindex">
+  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
   <title>{{ r.company }}: your assistant demo</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
@@ -18,7 +19,7 @@
   {% endif %}
 
   <div class="banner">
-    <p><strong>This is your assistant.</strong> It has read {{ r.company }}'s website. Try it in the bottom-right corner.
+    <p><strong>This is your assistant.</strong> It has read {{ r.company|possessive }} website. Try it in the bottom-right corner.
       {% if has_screenshot %}<small>Behind this box is a picture of your homepage, showing where the assistant would sit.</small>{% endif %}</p>
     <a class="button" href="{{ url_for('intake', company=r.company, website=r.website, email=r.contact_email) }}">Put it on my website</a>
   </div>

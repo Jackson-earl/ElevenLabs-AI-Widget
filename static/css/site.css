@@ -48,7 +48,7 @@ h1 em { font-style: normal; color: var(--accent-text); }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 
 /* The home page hero: the text and demo form on the left, the example website on the right. */
-.hero-split { display: grid; grid-template-columns: 0.1fr 1.1fr; gap: 58px; align-items: center; max-width: 1100px; margin: 0 auto; padding: 48px 24px 72px; }
+.hero-split { display: grid; grid-template-columns: 1.4fr 1fr; gap: 64px; align-items: center; max-width: 1100px; margin: 0 auto; padding: 48px 0px 72px; }
 .hero-copy { display: grid; justify-items: start; gap: 22px; }
 .hero-copy .lead { max-width: 46ch; }
 .hero-copy .form { max-width: 520px; }
@@ -134,10 +134,10 @@ h2 { font-size: 30px; line-height: 1.15; font-weight: 800; letter-spacing: -0.02
 h2 em { font-style: normal; color: var(--accent-text); }
 
 /* A card with an icon, a heading and a short description, such as the pricing page's monthly work. */
-.feature { display: grid; align-content: start; gap: 10px; padding: 24px; border-radius: 20px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
-.feature h3 { margin: 0; font-size: 17px; }
+.feature { display: grid; align-content: start; gap: 12px; padding: 24px; border-radius: 20px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.feature h3 { margin: 0; font-size: 18px; }
 .feature p { font-size: 14px; color: var(--muted); }
-.icon { width: 44px; height: 44px; border-radius: 999px; display: grid; place-items: center; color: var(--accent-text); background: var(--accent-soft); }
+.icon { width: 60px; height: 50px; border-radius: 999px; display: grid; place-items: center; color: var(--accent-text); background: var(--accent-soft); }
 .icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---------------------------------------------------------------- Home page sections */

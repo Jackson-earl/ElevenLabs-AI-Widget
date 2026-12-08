@@ -109,6 +109,8 @@ def check_site(website, homepage=None):
     linked = {urljoin(home.url, href).split("#")[0].rstrip("/") for href in re.findall(r'href="([^"]+)"', home.text)}
     return home.url, linked, problem
 
+def possessive(name):
+    return f"{name}'" if name.lower().endswith("s") else f"{name}'s"
 
 def company_name(website, homepage=None):
     """Guess a company's name from its homepage; the demo form doesn't ask for one.
@@ -380,18 +382,41 @@ LEAD_FIELDS = {
 # facts_text() turns the answers into the document the agent always has in its prompt. Answers are
 # saved by key, so keep the keys when changing labels; earlier requests keep their answers.
 FACT_FIELDS = [
-    ("services", "What you do and who you help",
-     "Your main services, the problems you solve, and any jobs you don't take"),
-    ("service_area", "Where you serve", "Cities, counties, or ZIP codes; for law firms, the jurisdictions"),
-    ("pricing", "Pricing", "Fees, how you quote, free estimates or consultations, and financing"),
-    ("hours", "Hours and how soon you can start",
-     "Opening hours, emergency service, and the usual wait for a visit or consultation"),
-    ("why_choose", "Why customers choose you",
-     "Licenses, insurance, years of experience, guarantees, awards, and where to read your reviews"),
-    ("lead_rules", "Which leads you want",
-     "The jobs you want most and the ones to turn away, and who on your team follows up"),
-    ("values", "Values and tone of voice", "How the assistant should sound, and what you stand for"),
-    ("never_discuss", "Topics the assistant must never discuss", "Such as competitors, legal advice, or discounts"),
+    ("services", "What Products or Services Do You Offer?",
+     "Describe your primary products, services, specialties, the customers you serve and the problems you solve."),
+    ("top_questions", "What Are the Top 5 Questions Prospective Customers Ask?",
+     "Think about the questions potential customers typically ask when they first call or contact your business. "
+     "Please provide the questions and how you typically answer them."),
+    ("why_choose", "Why Should Customers Choose Your Business?",
+     "What sets you apart from your competitors? Share your experience, expertise, qualifications, guarantees, "
+     "reputation and competitive advantages."),
+    ("objections", "What Are the Most Common Sales Objections?",
+     "What concerns or hesitation do prospective customers express before purchasing, and how do you typically "
+     "respond?"),
+    ("getting_started", "How Does a Customer Begin Doing Business With You?",
+     "What action should a prospective customer take to get started? For example, schedule an appointment, "
+     "request an estimate, book a consultation, place an order, complete a form or speak with a salesperson. "
+     "Include any relevant links or instructions."),
+    ("pricing", "What Are Your Prices and Payment Options?",
+     "Share pricing, service fees, packages, free estimates, consultations, financing options and payment terms."),
+    ("service_area", "Where Do You Provide Services?",
+     "Include your locations, service areas, cities, counties, ZIP codes or jurisdictions."),
+    ("hours", "What Are Your Hours and Availability?",
+     "Include business hours, emergency services, after-hours procedures, appointment availability and typical "
+     "response times."),
+    ("lead_rules", "What Does Your Ideal Customer or Qualified Lead Look Like?",
+     "Describe the types of customers, jobs or sales opportunities you want most, and any inquiries you don't "
+     "want to pursue."),
+    ("lead_info", "What Information Should We Collect From Prospective Customers?",
+     "What does your sales team need to know before following up with a lead? For example, contact information, "
+     "service needed, location, project details and timeframe."),
+    ("customer_questions", "What Are the Most Common Questions Your Existing Customers Ask?",
+     "Include customer service questions, policies, warranties, billing inquiries and requests for assistance."),
+    ("values", "How Should Your Answer Agent Represent Your Business?",
+     "Describe your company values, personality and preferred communication style."),
+    ("never_discuss", "What Should Your Answer Agent Never Say or Do?",
+     "Identify restricted topics, information it should never share, promises it should never make and "
+     "situations that should be referred to an employee."),
 ]
 
 

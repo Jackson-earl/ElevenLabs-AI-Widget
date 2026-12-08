@@ -1,12 +1,13 @@
 {% extends "base/site.html" %}
-{% block title %}Touchstone AI Automations: an AI assistant for your website{% endblock %}
+{% block title %}AI Website Assistant for Small Business | Touchstone AI{% endblock %}
+{% block description %}An AI assistant that knows your website and industry. It answers customers by voice or chat, 24/7, and sends you leads. Free demo in 10 minutes.{% endblock %}
 {% block content %}
 <section>
     <div class="hero-split">
         <div class="hero-copy">
             <span class="pill">Voice and chat for your website</span>
-            <h1>Answers your customers. <em>Day and night.</em></h1>
-            <p class="lead">An AI assistant that has read your website and knows your industry. It answers questions by voice or chat, and passes interested customers to your team.</p>
+            <h1>Your best salesperson. <em>Available 24/7.</em></h1>
+            <p class="lead">Turn your website visitors into customers with an AI Answer Agent trained specifically on your business.</p>
             {# The same form as the free demo page. Errors show on that page, with what was typed here. #}
             <form class="form" method="post" action="{{ url_for('demo_submit') }}">
             <input type="text" name="website" placeholder="yourcompany.com" aria-label="Your website" required>
@@ -70,7 +71,7 @@
   <div class="abilities">
     <div class="ability">
       <span class="icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
-      Answer customer questions 24/7
+      Answer customer questions instantly
     </div>
     <div class="ability">
       <span class="icon"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
@@ -86,11 +87,11 @@
     </div>
     <div class="ability">
       <span class="icon"><svg viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg></span>
-      Provide information about your products and services
+      Learns your products, services and company policies
     </div>
     <div class="ability">
       <span class="icon"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg></span>
-      Continually improve its knowledge
+      Fully built and managed for you
     </div>
   </div>
 </section>

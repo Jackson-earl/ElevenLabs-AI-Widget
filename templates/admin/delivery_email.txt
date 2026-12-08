@@ -1,22 +1,108 @@
 Hi,
 
-Your {{ r.company }} website assistant is ready. It has read your website{% if r.facts %} and the details you gave us{% endif %}, and it can answer your visitors' questions any time of day.
+Welcome to your FREE 30-day Answer Agent trial!
 
-To add it to your site, paste these two lines into your website's code, just before the closing </body> tag, so it shows on every page:
+Your personalized Answer Agent for {{ r.company }} is ready! It has been trained using the information on your website{% if r.facts %} and the additional details you provided{% endif %}.
 
+Your Answer Agent is ready to work 24/7, answering questions about your business, engaging website visitors and helping turn potential customers into leads.
+
+
+========================================
+STEP 1: INSTALL YOUR ANSWER AGENT
+========================================
+
+Below is your personalized installation code:
+
+----------------------------------------
 {{ embed }}
+----------------------------------------
 
-Where to paste them, depending on your website builder:
-- WordPress: install the free WPCode plugin, open its Header & Footer page, and paste them into the Footer box.
-- Wix: in Settings, open Custom Code, click Add Custom Code, and choose "All pages" and "Body - end". This needs a paid Wix plan.
-- Squarespace: in Settings, open Code Injection and paste them into the Footer box. This needs a plan that includes code injection.
-- Shopify: go to Online Store > Themes, choose Edit code, open theme.liquid, and paste them just before </body>.
-- Webflow: in Site settings, open Custom code, paste them into Footer code, and publish. This needs a paid site plan.
-- Anything else: forward these lines to whoever looks after your website.
+Does someone else manage your website? Simply forward this email to them, or copy and paste the code into an email and ask them to install it. For most websites, installation should only take a few minutes.
 
-The assistant only works on your own website, so nobody else can put it on theirs. If you'd like it on another site too, such as a separate shop, reply with the address and we'll add it.
+If you manage your own website, follow the instructions below.
 
-Any questions, just reply to this email.
 
-Thanks,
-Touchstone AI Automations
+========================================
+STEP 2: WHERE TO INSTALL YOUR CODE
+========================================
+
+The code should be placed just before the closing </body> tag so your Answer Agent appears on every page of your website.
+
+Find your website platform below for installation instructions:
+
+- WORDPRESS
+  Install the free WPCode plugin, open Header & Footer, and paste the code into the Footer box.
+  Video: https://www.youtube.com/watch?v=TPoi6iGeweQ
+  Step-by-step instructions: https://wpcode.com/docs/using-the-global-header-footer-settings/
+
+- WIX
+  Go to Settings > Custom Code > Add Custom Code. Select All Pages and Body - End.
+  Instructions: https://support.wix.com/en/article/wix-editor-embedding-custom-code-on-your-site
+
+- SQUARESPACE
+  Open Code Injection and paste the code into the Footer box.
+  Video: https://www.youtube.com/watch?v=s3oscHXEY44&t=45s
+
+- SHOPIFY
+  Go to Online Store > Themes > Edit Code. Open theme.liquid and paste the code just before the closing body tag.
+  Instructions: https://community.shopify.com/t/implementing-java-script-on-the-whole-site/275110
+
+- WEBFLOW
+  Go to Site Settings > Custom Code. Paste the code into Footer Code, save and publish.
+  Video: https://www.youtube.com/watch?v=49j7Z5WNbzo&t=82s
+
+- DUDA
+  Go to Settings > Header HTML > Body End HTML. Paste the code, save and publish.
+  Instructions: https://support.duda.co/hc/en-us/articles/26519250445079-Custom-Code
+
+- HIGHLEVEL (GOHIGHLEVEL)
+  Open your website or funnel settings and locate the Footer Tracking Code section. Paste the code, save and publish.
+
+- WEEBLY
+  Locate the Footer Code section in your website settings. Paste the code, save and publish.
+
+- HUBSPOT
+  Locate the Site Footer HTML section in your website settings and paste the code.
+
+- CLICKFUNNELS, JOOMLA AND DRUPAL
+  Ask your website administrator to insert the code into your site's global footer.
+
+- GODADDY WEBSITE BUILDER OR GOOGLE SITES
+  These platforms have custom code limitations. Contact us for installation assistance.
+
+- CUSTOM HTML WEBSITES
+  Paste the code just before the closing body tag in your shared website template.
+
+- OTHER PLATFORMS
+  Forward this email to your website administrator or contact us for assistance.
+
+
+========================================
+STEP 3: TEST YOUR ANSWER AGENT
+========================================
+
+Once installed, visit your website and start a conversation with your Answer Agent.
+
+Try asking questions your customers commonly ask about:
+
+  - Your products and services
+  - Pricing
+  - Business hours
+  - Service areas
+  - Scheduling an appointment
+  - Frequently asked questions
+
+Remember, you can provide us with additional information to make your Answer Agent even more knowledgeable about your business.
+
+
+========================================
+NEED HELP GETTING STARTED?
+========================================
+
+Simply reply to this email. We're happy to help with installation, work with your website administrator, answer questions or fine-tune your Answer Agent during your free trial.
+
+We're excited to show you what your Answer Agent can do for your business!
+
+The TouchStone AI Automations Team
+Phone: 707-522-6252
+Email: Support@businessdesigncorp.com

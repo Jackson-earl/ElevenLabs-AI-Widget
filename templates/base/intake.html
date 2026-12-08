@@ -40,8 +40,12 @@
   </section>
 
   <section class="card">
-    <h2>About your business <span class="optional">(optional)</span></h2>
-    <p>These are the answers your assistant gives when customers ask whether you can help, where you work, what it costs, how soon you can start, and why they should choose you. Anything you write here overrides your website, so use it for details that must be exactly right.</p>
+    <h2>Help Us Get to Know Your Business <span class="optional">(Optional)</span></h2>
+    <div class="intro">
+      <p>Our goal is to build an Answer Agent that knows more than your best salesperson.</p>
+      <p>We'll start by learning from your website. The information you provide below will help us build a more knowledgeable Answer Agent that represents your business, converts leads and supports your customers.</p>
+      <p>Complete as much or as little as you like. Information provided here will take priority over your website content.</p>
+    </div>
     {% for key, label, hint in fields %}
       <label for="{{ key }}">{{ label }} <span class="hint">{{ hint }}</span></label>
       <textarea id="{{ key }}" name="{{ key }}">{{ form.get(key, '') }}</textarea>
@@ -49,10 +53,29 @@
   </section>
 
   <section class="card">
-    <h2>Documents <span class="optional">(optional)</span></h2>
-    <label for="files">Price lists, FAQs, policies <span class="hint">Up to 5 files, 20 MB each: PDF, Word, text, Markdown, HTML, or EPUB</span></label>
+    <h2>Upload Additional Business Resources <span class="optional">(Optional)</span></h2>
+    <div class="intro">
+      <p>Help us build your Answer Agent's knowledge base by sharing existing customer-facing information. There's no need to create new documents.</p>
+      <p>Examples include:</p>
+      <ul>
+        <li>Sales scripts and training materials</li>
+        <li>Frequently asked questions and answers</li>
+        <li>Product and service descriptions</li>
+        <li>Pricing sheets and service packages</li>
+        <li>Brochures and marketing materials</li>
+        <li>Customer service policies</li>
+        <li>Standard operating procedures (SOPs)</li>
+        <li>Warranties and guarantees</li>
+        <li>Examples of customer inquiries and responses</li>
+        <li>Product manuals and guides</li>
+      </ul>
+    </div>
+    <label for="files">Upload up to 5 files, 20 MB each. <span class="hint">Supported formats: PDF, Word, Text, Markdown, HTML and EPUB.</span></label>
     <input type="file" id="files" name="files" multiple accept=".pdf,.docx,.txt,.md,.html,.epub">
+    <p class="muted">Please exclude confidential information and sensitive customer records.</p>
   </section>
+
+  <p class="closing">Don't have all this information ready? No problem! We'll continue building and improving your Answer Agent's knowledge base throughout your free trial and beyond.</p>
 
   <div class="form-actions">
     <button type="submit">Build my assistant</button>

@@ -24,7 +24,7 @@ from urllib.parse import urlparse
 
 import db
 from build_agent import (DEMO_DAYS, PUBLIC_URL, BuildError, add_industry_doc, build, company_name, facts_text,
-                         industry_doc_entry)
+                         industry_doc_entry, possessive)
 from industry import IndustryError, write_questions
 from mailer import DeliveryUncertain, send_email, smtp_settings
 from public_web import WebsiteError, fetch_public, normalize_url
@@ -135,7 +135,7 @@ def take_screenshot(url, path):
 def demo_email(request, link):
     return f"""Hi,
 
-Here's the free demo you asked for: an AI assistant that has read {request['company']}'s website and answers questions about it.
+Here's the free demo you asked for: an AI assistant that has read {possessive(request['company'])} website and answers questions about it.
 
 See it on your homepage: {link}
 
@@ -144,6 +144,8 @@ Click the button in the bottom-right corner and ask it what a customer would: wh
 The link expires on {time.strftime('%B %d, %Y at %H:%M UTC', time.gmtime(request['demo_expires_at']))}. If you'd like the assistant on your real website, there's a button on the demo page to get started.
 
 Thanks,
+
+The Touchstone AI Automations Team
 """
 
 
@@ -163,6 +165,8 @@ Thanks for asking for a demo. We couldn't build one for {request['website']} aut
 We've been notified and will get in touch to set it up for you.
 
 Thanks,
+
+The Touchstone AI Automations Team
 """)
     except (smtplib.SMTPException, OSError):
         log.exception("Couldn't email request %s about its failed demo", request["id"])
