@@ -1,6 +1,13 @@
-"""Sync saved intake contacts to Keap; never collects cards or starts billing.
+"""Talk to Keap: check that a visitor has paid for a trial, and sync saved intake contacts.
 
-Set KEAP_API_KEY in the server environment or the repository's .env file.
+This app never sees card numbers or starts billing. People enter their card on Keap's order
+form, and the intake form only asks Keap whether the purchase went through.
+
+Set KEAP_API_KEY in the server environment or the repository's .env file. The key needs
+access to contacts and subscriptions.
+To require a card before the intake form, set KEAP_ORDER_FORM_URL to the order form's address
+and KEAP_SUBSCRIPTION_PLAN_ID to the trial's subscription plan. Without the order form URL,
+the intake form stays open to everyone.
 Optionally set KEAP_TRIAL_TAG_ID to apply an existing campaign-trigger tag.
 Applying this tag can immediately send emails from a published Keap campaign.
 Retry one saved intake with `python backend/keap.py --request-id 123`, or
@@ -19,10 +26,60 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 import db
 
 CONTACTS_URL = "https://api.infusionsoft.com/crm/rest/v2/contacts"
+SUBSCRIPTIONS_URL = "https://api.infusionsoft.com/crm/rest/v2/subscriptions"
 
 
 class KeapError(Exception):
     """A safe-to-display synchronization error, without API keys or contact data."""
+
+
+def keap_get(url, params):
+    """GET a Keap API address and return its JSON object, or raise KeapError."""
+    key = os.environ.get("KEAP_API_KEY", "").strip()
+    if not key:
+        raise KeapError("Set KEAP_API_KEY before checking payments.")
+    try:
+        response = requests.get(url, params=params, headers={"Authorization": f"Bearer {key}", "Accept": "application/json"},
+                                timeout=(5, 15), allow_redirects=False)
+        if response.status_code != 200:
+            raise KeapError(f"Keap returned HTTP {response.status_code}. Check the API key's access to contacts and subscriptions.")
+        result = response.json()
+    except requests.RequestException:
+        raise KeapError("Keap could not be reached.") from None
+    except ValueError:
+        raise KeapError("Keap returned an invalid response.") from None
+    if not isinstance(result, dict):
+        raise KeapError("Keap returned an invalid response.")
+    return result
+
+
+def paid_subscription(contact_id):
+    """The ID of this contact's active trial subscription (KEAP_SUBSCRIPTION_PLAN_ID), or None.
+
+    Keap creates the subscription when the order form's purchase goes through, card included,
+    so an active one means this person has started a paid trial."""
+    plan = os.environ.get("KEAP_SUBSCRIPTION_PLAN_ID", "").strip()
+    if not plan:
+        raise KeapError("Set KEAP_SUBSCRIPTION_PLAN_ID before checking payments.")
+    result = keap_get(SUBSCRIPTIONS_URL, {"filter": f"contact_id=={contact_id};subscription_plan_id=={plan}",
+                                          "page_size": 100})
+    subscriptions = result.get("subscriptions")
+    if not isinstance(subscriptions, list):
+        raise KeapError("Keap returned no subscription list.")
+    for s in subscriptions:
+        # Check the fields again rather than trusting the filter, so a filter Keap ignored
+        # can't accept another contact's subscription or another product.
+        if (isinstance(s, dict) and s.get("active") is True and s.get("id")
+                and str(s.get("contact_id")) == contact_id and str(s.get("subscription_plan_id")) == plan):
+            return str(s["id"])
+    return None
+
+
+def contact_emails(contact_id):
+    """The contact's email addresses in Keap, in lower case."""
+    result = keap_get(f"{CONTACTS_URL}/{contact_id}", {"fields": "email_addresses"})
+    return {e["email"].strip().lower() for e in result.get("email_addresses") or []
+            if isinstance(e, dict) and isinstance(e.get("email"), str)}
 
 
 def sync_contact(request_id):

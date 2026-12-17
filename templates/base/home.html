@@ -119,13 +119,13 @@
     <a class="button ghost" href="https://www.businessdesigncorp.com" target="_blank" rel="noopener">Learn more about TouchStone</a>
   </div>
 
-  {# The free trial goes to the intake form until there is a separate trial signup. #}
+  {# The free trial starts on the Keap order form (through /subscribe), then the intake form. #}
   <div class="cta">
     <div>
       <h2>Ready to get started?</h2>
       <p class="lead">Let us build your customized Answer Agent.</p>
     </div>
-    <a class="button" href="{{ url_for('intake') }}">Start your free 30-day trial</a>
+    <a class="button" href="{{ url_for('subscribe') }}">Start your free 30-day trial</a>
   </div>
 </section>
 

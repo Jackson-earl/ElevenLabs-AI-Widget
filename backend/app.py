@@ -15,6 +15,7 @@ import os
 import re
 import secrets
 import shutil
+import sqlite3
 import time
 import uuid
 from urllib.parse import urlparse
@@ -22,7 +23,7 @@ from urllib.parse import urlparse
 from email_validator import EmailNotValidError, validate_email
 from flask import Flask, Response, abort, flash, redirect, render_template, request, send_file, session, url_for
 from werkzeug.utils import secure_filename
-from keap import KeapError, sync_request
+from keap import KeapError, contact_emails, paid_subscription, sync_request
 
 import db
 from build_agent import (DEMO_DAYS, FACT_FIELDS, FILE_TYPES, MAX_FILE_BYTES, PUBLIC_URL, BuildError, add_industry_doc,
@@ -96,11 +97,81 @@ def home():
     return render_template("base/home.html")
 
 
+# ---------------------------------------------------------------- Paying before the intake form
+#
+# With KEAP_ORDER_FORM_URL set, a free trial starts on Keap's order form, where people enter their
+# card. Keap's thank-you page setting sends them back to /start?contactId=..., and /start asks Keap
+# whether that contact has an active trial subscription before showing the intake form.
+# Contact IDs are easy to guess, so the intake's email must also match the Keap contact's email.
+
+
+def payment_required():
+    return bool(os.environ.get("KEAP_ORDER_FORM_URL", "").strip())
+
+
+app.jinja_env.globals["payment_required"] = payment_required
+
+
+@app.get("/subscribe")
+def subscribe():
+    """Every free-trial button links here. Remembers what the demo page knows about the visitor,
+    so the intake form opens filled in after Keap sends them back, then opens the order form."""
+    prefill = {key: request.args[key][:200] for key in ("company", "website", "email") if request.args.get(key)}
+    order_form = os.environ.get("KEAP_ORDER_FORM_URL", "").strip()
+    if not order_form:
+        return redirect(url_for("intake", **prefill))
+    if prefill:
+        session["intake_prefill"] = prefill
+    # Someone who already paid in this browser goes back to their intake, not to a second purchase.
+    if session.get("paid_contact_id"):
+        return redirect(url_for("intake"))
+    return redirect(order_form)
+
+
+def payment_page(message, status, contact_id=None, start_over=False):
+    return render_template("base/payment_problem.html", message=message, contact_id=contact_id,
+                           start_over=start_over), status
+
+
+def check_payment():
+    """Returns (Keap contact ID, subscription ID, None) for a visitor with a paid trial that has
+    no intake yet, or (None, None, response) with the page to show instead."""
+    contact_id = request.args.get("contactId", "").strip() or session.get("paid_contact_id", "")
+    if not contact_id:
+        return None, None, redirect(url_for("subscribe"))
+    if not contact_id.isascii() or not contact_id.isdigit():
+        return None, None, payment_page("This link isn't complete. Please use the link from your trial "
+                                        "confirmation email.", 400)
+    try:
+        subscription_id = paid_subscription(contact_id)
+    except KeapError as error:
+        app.logger.warning("Keap payment check for contact %s: %s", contact_id, error)
+        return None, None, payment_page("We couldn't confirm your free trial with our payment system just now. "
+                                        "Your trial is safe, and you don't need to enter your card again. "
+                                        "Please try again in a minute.", 503, contact_id=contact_id)
+    if subscription_id is None:
+        return None, None, payment_page("We couldn't find a free trial for this account. If you just entered "
+                                        "your card, wait a minute and try again.", 402, contact_id=contact_id,
+                                        start_over=True)
+    if db.subscription_used(subscription_id):
+        return None, None, payment_page("We already have your details for this trial, and we're building your "
+                                        "assistant. Contact us if you need to change anything.", 409)
+    session["paid_contact_id"] = contact_id
+    return contact_id, subscription_id, None
+
+
 @app.get("/start")
 def intake():
     # request.args are the values after "?" in the address. The demo page links here with
     # ?company=...&website=...&email=... so the form starts filled in.
-    return render_template("base/intake.html", fields=FACT_FIELDS, form=request.args, error=None)
+    form = request.args
+    if payment_required():
+        _, _, problem = check_payment()
+        if problem:
+            return problem
+        # Keap's redirect back here doesn't carry the demo's details, so they come from /subscribe.
+        form = {**session.get("intake_prefill", {}), **request.args}
+    return render_template("base/intake.html", fields=FACT_FIELDS, form=form, error=None)
 
 
 @app.get("/pricing")
@@ -127,6 +198,12 @@ def submit():
         return render_template("base/intake.html", fields=FACT_FIELDS, form=form, error=message,
                                confirm_email=confirm_email), 400
 
+    contact_id = subscription_id = None
+    if payment_required():
+        contact_id, subscription_id, problem = check_payment()
+        if problem:
+            return problem
+
     company = form.get("company", "").strip()
     website = form.get("website", "").strip()
     email = form.get("email", "").strip()
@@ -149,6 +226,14 @@ def submit():
         email = check_email(email, form.get("email_confirmed", ""))
     except ValueError as e:
         return show_error(str(e), confirm_email=email if isinstance(e, EmailTypo) else None)
+    if contact_id:
+        try:
+            paid_emails = contact_emails(contact_id)
+        except KeapError as error:
+            app.logger.warning("Keap email check for contact %s: %s", contact_id, error)
+            return show_error("We couldn't reach our payment system to check your email. Please submit again in a minute.")
+        if email.lower() not in paid_emails:
+            return show_error("Please use the email address you entered when you started your free trial.")
 
     uploads = [f for f in request.files.getlist("files") if f.filename]
     if len(uploads) > MAX_FILES:
@@ -184,9 +269,16 @@ def submit():
 
     facts = {key: form.get(key, "").strip() for key, _, _ in FACT_FIELDS if form.get(key, "").strip()}
     # A new industry is added as a draft; the worker writes its sales playbook for you to approve.
-    request_id = db.add_request(company, website, email, facts=facts, files=paths,
-                                industry_id=db.add_industry(industry), reuse_demo_crawl=True, first_name=first_name,
-                                last_name=last_name, phone=phone)
+    try:
+        request_id = db.add_request(company, website, email, facts=facts, files=paths,
+                                    industry_id=db.add_industry(industry), reuse_demo_crawl=True, first_name=first_name,
+                                    last_name=last_name, phone=phone, keap_subscription_id=subscription_id)
+    except sqlite3.IntegrityError:
+        # The same trial was submitted twice at once, and the other submission was saved first.
+        shutil.rmtree(folder, ignore_errors=True)
+        return payment_page("We already have your details for this trial, and we're building your assistant. "
+                            "Contact us if you need to change anything.", 409)
+    session.pop("intake_prefill", None)
     # Save first: a Keap outage must not lose the intake or ask the customer to submit twice.
     # Without a key, keep it locally for `python backend/keap.py --pending` later.
     if os.environ.get("KEAP_API_KEY", "").strip():
