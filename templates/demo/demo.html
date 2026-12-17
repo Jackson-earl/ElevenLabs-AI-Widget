@@ -21,7 +21,7 @@
   <div class="banner">
     <p><strong>This is your assistant.</strong> It has read {{ r.company|possessive }} website. Try it in the bottom-right corner.
       {% if has_screenshot %}<small>Behind this box is a picture of your homepage, showing where the assistant would sit.</small>{% endif %}</p>
-    <a class="button" href="{{ url_for('intake', company=r.company, website=r.website, email=r.contact_email) }}">Put it on my website</a>
+    <a class="button" href="{{ url_for('subscribe', company=r.company, website=r.website, email=r.contact_email) }}">Put it on my website</a>
   </div>
 
   {# Jinja escapes agent_id, so even an odd value can't break out of the attribute. #}

@@ -1,12 +1,17 @@
 {% extends "base/base.html" %}
 {% block content %}
-<h1>Start your 30-day free trail</h1>
+{% if payment_required() %}
+<h1>Your 30-day free trial has started</h1>
+<p class="lead">Now tell us about your business and we'll build an assistant that answers your visitors' questions. Use the email address you entered with your card. Your contact and business details are required; the About your business and Documents sections are optional.</p>
+{% else %}
+<h1>Start your 30-day free trial</h1>
 <p class="lead">Tell us your website and we'll build an assistant that answers your visitors' questions. Your contact and business details are required; the About your business and Documents sections are optional.</p>
 
 <div class="callout">
   <p><strong>Not sure yet?</strong> See a free demo on your own website first. It takes a minute to ask for.</p>
   <a class="button" href="{{ url_for('demo_form') }}">Show me a demo</a>
 </div>
+{% endif %}
 
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 

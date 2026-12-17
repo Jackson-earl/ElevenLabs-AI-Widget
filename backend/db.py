@@ -65,6 +65,7 @@ ADDED_COLUMNS = {
     "delivery_attempts": "INTEGER NOT NULL DEFAULT 0",
     "delivery_next_at": "REAL NOT NULL DEFAULT 0",
     "delivery_error": "TEXT",
+    "keap_subscription_id": "TEXT",            # the Keap trial subscription that paid for this intake
 }
 
 INDUSTRIES = """
@@ -103,6 +104,8 @@ def migrate(db):
                     raise
     # A unique index makes lookups by token fast and makes a repeated token impossible.
     db.execute("CREATE UNIQUE INDEX IF NOT EXISTS requests_demo_token ON requests (demo_token)")
+    # One paid trial builds one agent. Requests without a subscription (NULL) don't clash.
+    db.execute("CREATE UNIQUE INDEX IF NOT EXISTS requests_keap_subscription ON requests (keap_subscription_id)")
 
 
 @contextmanager
@@ -131,20 +134,28 @@ def to_dict(row):
 
 
 def add_request(company, website, contact_email, facts=None, files=None, kind="client", folder_id=None,
-                industry_id=None, first_name="", last_name="", phone="", reuse_demo_crawl=True):
+                industry_id=None, first_name="", last_name="", phone="", reuse_demo_crawl=True,
+                keap_subscription_id=None):
     """Save a new request with status 'queued' and return its id. folder_id is a crawl the
     build should reuse instead of crawling the site again. reuse_demo_crawl lets the worker
-    look for a demo crawl of the same site when it builds."""
+    look for a demo crawl of the same site when it builds. Raises sqlite3.IntegrityError if
+    another request already has this keap_subscription_id."""
     now = time.time()
     with connect() as db:
         cursor = db.execute(
             "INSERT INTO requests (created_at, updated_at, company, website, contact_email, facts, files, kind,"
-            " folder_id, industry_id, first_name, last_name, phone, reuse_demo_crawl)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " folder_id, industry_id, first_name, last_name, phone, reuse_demo_crawl, keap_subscription_id)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (now, now, company, website, contact_email, json.dumps(facts or {}), json.dumps(files or []), kind,
-             folder_id, industry_id, first_name, last_name, phone, int(reuse_demo_crawl)),
+             folder_id, industry_id, first_name, last_name, phone, int(reuse_demo_crawl), keap_subscription_id),
         )
         return cursor.lastrowid
+
+
+def subscription_used(subscription_id):
+    """True if an intake was already submitted for this Keap subscription."""
+    with connect() as db:
+        return db.execute("SELECT 1 FROM requests WHERE keap_subscription_id = ?", (subscription_id,)).fetchone() is not None
 
 
 def get_request(request_id):
