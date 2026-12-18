@@ -75,6 +75,17 @@ def paid_subscription(contact_id):
     return None
 
 
+def order_contact(order_id):
+    """The ID of the contact who placed this order. Keap's order forms send buyers back with
+    only ?orderId=..., not the contact ID."""
+    result = keap_get(f"https://api.infusionsoft.com/crm/rest/v2/orders/{order_id}", {})
+    contact = result.get("contact")
+    contact_id = contact.get("id") if isinstance(contact, dict) else result.get("contact_id")
+    if not isinstance(contact_id, (str, int)) or isinstance(contact_id, bool) or not str(contact_id).isdigit():
+        raise KeapError("Keap returned no contact for this order.")
+    return str(contact_id)
+
+
 def contact_emails(contact_id):
     """The contact's email addresses in Keap, in lower case."""
     result = keap_get(f"{CONTACTS_URL}/{contact_id}", {"fields": "email_addresses"})

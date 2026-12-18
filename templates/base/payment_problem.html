@@ -4,7 +4,7 @@
 <h1>We couldn't open your intake form</h1>
 <p class="lead">{{ message }}</p>
 <div class="form-actions">
-  {% if contact_id %}<a class="button" href="{{ url_for('intake', contactId=contact_id) }}">Try again</a>{% endif %}
+  {% if retry %}<a class="button" href="{{ url_for('intake', **request.args) }}">Try again</a>{% endif %}
   {% if start_over %}<a class="button ghost" href="{{ url_for('subscribe') }}">Start a free trial</a>{% endif %}
 </div>
 {% endblock %}

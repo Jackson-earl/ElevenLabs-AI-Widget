@@ -23,7 +23,7 @@ from urllib.parse import urlparse
 from email_validator import EmailNotValidError, validate_email
 from flask import Flask, Response, abort, flash, redirect, render_template, request, send_file, session, url_for
 from werkzeug.utils import secure_filename
-from keap import KeapError, contact_emails, paid_subscription, sync_request
+from keap import KeapError, contact_emails, order_contact, paid_subscription, sync_request
 
 import db
 from build_agent import (DEMO_DAYS, FACT_FIELDS, FILE_TYPES, MAX_FILE_BYTES, PUBLIC_URL, BuildError, add_industry_doc,
@@ -100,7 +100,7 @@ def home():
 # ---------------------------------------------------------------- Paying before the intake form
 #
 # With KEAP_ORDER_FORM_URL set, a free trial starts on Keap's order form, where people enter their
-# card. Keap's thank-you page setting sends them back to /start?contactId=..., and /start asks Keap
+# card. Keap's thank-you page setting sends them back to /start?orderId=... (or ?contactId=...), and /start asks Keap
 # whether that contact has an active trial subscription before showing the intake form.
 # Contact IDs are easy to guess, so the intake's email must also match the Keap contact's email.
 
@@ -128,30 +128,35 @@ def subscribe():
     return redirect(order_form)
 
 
-def payment_page(message, status, contact_id=None, start_over=False):
-    return render_template("base/payment_problem.html", message=message, contact_id=contact_id,
+def payment_page(message, status, retry=False, start_over=False):
+    return render_template("base/payment_problem.html", message=message, retry=retry,
                            start_over=start_over), status
 
 
 def check_payment():
     """Returns (Keap contact ID, subscription ID, None) for a visitor with a paid trial that has
     no intake yet, or (None, None, response) with the page to show instead."""
-    contact_id = request.args.get("contactId", "").strip() or session.get("paid_contact_id", "")
-    if not contact_id:
-        return None, None, redirect(url_for("subscribe"))
-    if not contact_id.isascii() or not contact_id.isdigit():
+    contact_id = request.args.get("contactId", "").strip()
+    order_id = request.args.get("orderId", "").strip()
+    if not contact_id and not order_id:
+        contact_id = session.get("paid_contact_id", "")
+        if not contact_id:
+            return None, None, redirect(url_for("subscribe"))
+    if not (contact_id or order_id).isascii() or not (contact_id or order_id).isdigit():
         return None, None, payment_page("This link isn't complete. Please use the link from your trial "
                                         "confirmation email.", 400)
     try:
+        # Keap's order form sends buyers back with ?orderId=... only, so look up who placed it.
+        contact_id = contact_id or order_contact(order_id)
         subscription_id = paid_subscription(contact_id)
     except KeapError as error:
         app.logger.warning("Keap payment check for contact %s: %s", contact_id, error)
         return None, None, payment_page("We couldn't confirm your free trial with our payment system just now. "
                                         "Your trial is safe, and you don't need to enter your card again. "
-                                        "Please try again in a minute.", 503, contact_id=contact_id)
+                                        "Please try again in a minute.", 503, retry=True)
     if subscription_id is None:
         return None, None, payment_page("We couldn't find a free trial for this account. If you just entered "
-                                        "your card, wait a minute and try again.", 402, contact_id=contact_id,
+                                        "your card, wait a minute and try again.", 402, retry=True,
                                         start_over=True)
     if db.subscription_used(subscription_id):
         return None, None, payment_page("We already have your details for this trial, and we're building your "
