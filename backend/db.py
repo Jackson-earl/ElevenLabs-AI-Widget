@@ -53,6 +53,7 @@ ADDED_COLUMNS = {
     "demo_token": "TEXT",                       # the secret part of the demo link
     "demo_expires_at": "REAL",
     "screenshot": "TEXT",                       # path of the homepage picture on the demo page
+    "screenshot_mobile": "TEXT",                # separate portrait capture; NULL on older demos
     "industry_id": "INTEGER",                   # the industry the client typed in, from the industries table
     "first_name": "TEXT NOT NULL DEFAULT ''",
     "last_name": "TEXT NOT NULL DEFAULT ''",
@@ -86,7 +87,7 @@ JSON_COLUMNS = {"facts", "files", "file_doc_ids"}
 # Columns update() may change. Column names cannot be passed as SQL parameters, so they are
 # checked against this list instead of being trusted.
 UPDATABLE = {"status", "progress", "error", "agent_id", "folder_id", "facts_doc_id", "file_doc_ids", "facts", "files",
-             "demo_token", "demo_expires_at", "screenshot", "keap_contact_id", "keap_sync_error", "keap_tag_id",
+             "demo_token", "demo_expires_at", "screenshot", "screenshot_mobile", "keap_contact_id", "keap_sync_error", "keap_tag_id",
              "website", "company", "reuse_demo_crawl", "delivery_status", "delivery_attempts",
              "delivery_next_at", "delivery_error"}
 

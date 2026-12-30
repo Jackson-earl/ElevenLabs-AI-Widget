@@ -379,7 +379,8 @@ def demo_page(token):
     if time.time() > demo["demo_expires_at"]:
         # 410 means "gone": this address worked once and won't again.
         return render_template("demo/demo_expired.html", r=demo), 410
-    return render_template("demo/demo.html", r=demo, has_screenshot=bool(demo["screenshot"]))
+    return render_template("demo/demo.html", r=demo,
+                           has_screenshot=bool(demo["screenshot"] or demo["screenshot_mobile"]))
 
 
 @app.get("/demo/<token>/screenshot.jpg")
@@ -387,10 +388,10 @@ def demo_screenshot(token):
     # Screenshots are served through this route, never straight from the uploads folder,
     # so only a valid, unexpired token shows one.
     demo = live_demo_or_404(token)
-    if time.time() > demo["demo_expires_at"] or not demo["screenshot"] or not os.path.isfile(demo["screenshot"]):
+    screenshot = demo["screenshot_mobile"] if request.args.get("mobile") == "1" else demo["screenshot"]
+    if time.time() > demo["demo_expires_at"] or not screenshot or not os.path.isfile(screenshot):
         abort(404)
-    return send_file(demo["screenshot"], mimetype="image/jpeg")
-
+    return send_file(screenshot, mimetype="image/jpeg")
 
 @app.get("/thanks")
 def thanks():
@@ -654,8 +655,9 @@ def admin_delete_request(request_id):
     for folder in {os.path.dirname(path) for path in found["files"]}:
         if os.path.dirname(folder) == UPLOADS:
             shutil.rmtree(folder, ignore_errors=True)
-    if found["screenshot"] and os.path.isfile(found["screenshot"]):
-        os.remove(found["screenshot"])
+    for screenshot in (found["screenshot"], found["screenshot_mobile"]):
+        if screenshot and os.path.isfile(screenshot):
+            os.remove(screenshot)
     db.delete_request(request_id)
     flash(f"Deleted {found['company']}" + (" and its agent." if found["agent_id"] else "."))
     return redirect(url_for("admin_list"))

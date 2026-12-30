@@ -22,6 +22,8 @@ import time
 import traceback
 from urllib.parse import urlparse
 
+import requests
+
 import db
 from build_agent import (DEMO_DAYS, PUBLIC_URL, BuildError, add_industry_doc, build, company_name, facts_text,
                          industry_doc_entry, possessive)
@@ -69,12 +71,60 @@ def dismiss_cookie_banner(page):
             continue
 
 
-def take_screenshot(url, path):
+def take_screenshot(url, path, mobile=False):
     """Save a picture of the top of a homepage for the demo page, and return its path.
 
-    Optional: returns None if Playwright isn't installed or the page won't load, and the demo
-    page then uses a plain background. Install it with:
+    Use ScreenshotOne when SCREENSHOTONE_ACCESS_KEY is set; otherwise use the restricted
+    local browser. Capture failures return None, so the demo uses a plain background.
+    For local capture, install:
         pip install playwright && playwright install chromium"""
+    viewport = {"width": 390, "height": 844} if mobile else {"width": 1920, "height": 1080}
+    key = os.environ.get("SCREENSHOTONE_ACCESS_KEY", "").strip()
+    if key:
+        try:
+            # Only the provider receives our key. The customer website executes on its
+            # servers, never in a JavaScript-enabled browser on the app's VPS.
+            # Scrolling requires full-page mode; cap its height to keep the demo's
+            # existing desktop framing rather than shrink an entire long website.
+            with requests.post(
+                "https://api.screenshotone.com/take",
+                headers={"X-Access-Key": key},
+                json={"url": normalize_url(url), "format": "jpg", "image_quality": 80,
+                      **({"viewport_device": "iphone_13"} if mobile else {}),
+                      "viewport_width": viewport["width"], "viewport_height": viewport["height"],
+                      "device_scale_factor": 2 if mobile else 1,
+                      "full_page": True, "full_page_max_height": viewport["height"], "full_page_scroll": True,
+                      "full_page_scroll_by": 500, "full_page_scroll_delay": 400,
+                      "delay": 3, "block_cookie_banners": True, "block_chats": True,
+                      "timeout": 60},
+                timeout=(10, 100), allow_redirects=False, stream=True,
+            ) as response:
+                if response.status_code != 200:
+                    # Do not log response bodies or request headers, which may contain keys.
+                    log.info("ScreenshotOne returned HTTP %s; continuing without a screenshot",
+                             response.status_code)
+                    return None
+                if response.headers.get("Content-Type", "").split(";")[0].strip().lower() != "image/jpeg":
+                    log.info("ScreenshotOne returned a non-JPEG response; continuing without a screenshot")
+                    return None
+                image = bytearray()
+                deadline = time.monotonic() + 30
+                for chunk in response.iter_content(64 * 1024):
+                    image.extend(chunk)
+                    if len(image) > 10 * 1024 * 1024 or time.monotonic() > deadline:
+                        log.info("ScreenshotOne image exceeded download limits; continuing without a screenshot")
+                        return None
+                if not image.startswith(b"\xff\xd8\xff") or not image.endswith(b"\xff\xd9"):
+                    log.info("ScreenshotOne returned an incomplete JPEG; continuing without a screenshot")
+                    return None
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as output:
+                output.write(image)
+            return path
+        except (requests.RequestException, OSError) as e:
+            log.info("ScreenshotOne capture failed (%s); continuing without a screenshot", type(e).__name__)
+            return None
+
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
@@ -88,8 +138,10 @@ def take_screenshot(url, path):
                 # A screenshot does not need to run arbitrary website code. Disable scripts
                 # and service workers (which can bypass routing); fetch every HTML/CSS/image/
                 # font through the same IP-pinned policy as the homepage and sitemap checks.
+                context_options = dict(p.devices["iPhone 13"]) if mobile else {}
+                context_options.update(viewport=viewport, device_scale_factor=2 if mobile else 1)
                 context = browser.new_context(java_script_enabled=False, service_workers="block",
-                                              viewport={"width": 1920, "height": 1080})
+                                              **context_options)
                 deadline, resources = time.monotonic() + 30, 0
 
                 def public_resource(route):
@@ -116,8 +168,7 @@ def take_screenshot(url, path):
                         route.abort()
 
                 context.route("**/*", public_resource)
-                # A full-HD desktop window. The demo page shows the picture at this size and only
-                # shrinks it for smaller windows, so it should be at least as wide as most screens.
+                # Capture the matching desktop or mobile layout at the top of the page.
                 page = context.new_page()
                 page.goto(normalize_url(url), wait_until="domcontentloaded", timeout=30_000)
                 page.wait_for_timeout(3_000)  # let fonts, images and entrance animations settle
@@ -178,14 +229,16 @@ def finish_demo(request, result):
     token = request["demo_token"] or secrets.token_urlsafe(16)
     # Persist the agent, live link, and pending delivery together. A restart can send
     # this email without creating another agent, even if the optional screenshot crashes.
-    db.update(request_id, status="demo_ready", error=None, demo_token=token, screenshot=None,
+    db.update(request_id, status="demo_ready", error=None, demo_token=token, screenshot=None, screenshot_mobile=None,
               demo_expires_at=time.time() + DEMO_DAYS * 24 * 3600, delivery_status="pending",
               delivery_attempts=0, delivery_next_at=0, delivery_error=None, **result)
-    try:
-        screenshot = take_screenshot(request["website"], os.path.join(SCREENSHOTS, f"{token}.jpg"))
-        db.update(request_id, screenshot=screenshot)
-    except Exception:
-        log.exception("Request %s: optional screenshot failed; demo remains ready", request_id)
+    for field, mobile in (("screenshot", False), ("screenshot_mobile", True)):
+        try:
+            path = os.path.join(SCREENSHOTS, f"{token}{'-mobile' if mobile else ''}.jpg")
+            screenshot = take_screenshot(request["website"], path, mobile=mobile)
+            db.update(request_id, **{field: screenshot})
+        except Exception:
+            log.exception("Request %s: optional %s failed; demo remains ready", request_id, field)
 
 
 def deliver_demo(request):

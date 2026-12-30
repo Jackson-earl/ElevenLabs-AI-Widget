@@ -13,17 +13,48 @@
 </head>
 <body>
   {% if has_screenshot %}
-    <div class="site"><img src="{{ url_for('demo_screenshot', token=r.demo_token) }}" alt="A picture of the {{ r.company }} homepage"></div>
+    <div class="site{% if not r.screenshot_mobile %} desktop-only{% endif %}">
+      <picture>
+        {% if r.screenshot_mobile %}
+          <source media="(max-width: 760px)" srcset="{{ url_for('demo_screenshot', token=r.demo_token, mobile=1) }}">
+        {% endif %}
+        <img src="{{ url_for('demo_screenshot', token=r.demo_token) if r.screenshot else url_for('demo_screenshot', token=r.demo_token, mobile=1) }}" alt="A picture of the {{ r.company }} homepage">
+      </picture>
+    </div>
   {% else %}
     <div class="site plain"><p><strong>{{ r.company }}</strong>{{ r.website }}</p></div>
   {% endif %}
 
   <div class="banner">
-    <p><strong>This is your assistant.</strong> It has read {{ r.company|possessive }} website. Try it in the bottom-right corner.
-      {% if has_screenshot %}<small>Behind this box is a picture of your homepage, showing where the assistant would sit.</small>{% endif %}</p>
-    <a class="button" href="{{ url_for('subscribe', company=r.company, website=r.website, email=r.contact_email) }}">Put it on my website</a>
+    <p><strong>Talk to your assistant!</strong>
+      {% if has_screenshot %}<small>This is just a screenshot of your website, showing where your agent would sit.</small>{% endif %}</p>
+    <a class="button" href="{{ url_for('subscribe', company=r.company, website=r.website, email=r.contact_email) }}">Make it Live</a>
   </div>
-
+  {% if has_screenshot %}
+  <script>
+    // The box is dark so it stands out on a light homepage. Where the homepage behind the box is dark,
+    // make it light instead. The picture comes from this site, so the browser lets us read its pixels.
+    (function () {
+      var img = document.querySelector('.site img'), banner = document.querySelector('.banner');
+      function pickTheme() {
+        var r = img.getBoundingClientRect(), b = banner.getBoundingClientRect();
+        // The picture's scale on screen. Taking the larger ratio also covers the phone layout, which crops it.
+        var scale = Math.max(r.width / img.naturalWidth, r.height / img.naturalHeight);
+        var canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 16;
+        var ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';  // the page's background, where the box hangs past the picture
+        ctx.fillRect(0, 0, 16, 16);
+        ctx.drawImage(img, (b.left - r.left) / scale, (b.top - r.top) / scale, b.width / scale, b.height / scale, 0, 0, 16, 16);
+        var px = ctx.getImageData(0, 0, 16, 16).data, sum = 0;
+        for (var i = 0; i < px.length; i += 4) sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
+        banner.classList.toggle('light', sum / (px.length / 4) < 128);
+      }
+      if (img.complete) pickTheme(); else img.addEventListener('load', pickTheme);
+      window.addEventListener('resize', pickTheme);
+    })();
+  </script>
+  {% endif %}
   {# Jinja escapes agent_id, so even an odd value can't break out of the attribute. #}
   <elevenlabs-convai agent-id="{{ r.agent_id }}"></elevenlabs-convai>
   <script src="https://unpkg.com/@elevenlabs/convai-widget-embed" async type="text/javascript"></script>

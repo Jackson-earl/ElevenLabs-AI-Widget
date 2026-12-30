@@ -25,21 +25,50 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+  text-align: center;
   gap: 12px 20px;
   padding: 16px 20px;
   font-size: 15px;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  /* Dark by default, to stand out on the light homepages most businesses have.
+     The script on the demo page adds .light when the homepage picture is dark. */
+  color: #ffffff;
+  background: var(--text);
+  border: 2px solid var(--accent);
   border-radius: var(--radius);
-  box-shadow: 0 12px 32px rgb(16 24 40 / 0.18);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.45);
 }
+.banner.light { color: var(--text); background: var(--surface); }
 .banner p { margin: 0; flex: 1 1 320px; }
-.banner small { display: block; margin-top: 2px; font-size: 14px; color: var(--muted); }
+.banner strong { font-size: 18px; }
+.banner small { display: block; margin-top: 4px; font-size: 14px; color: #b9c6c9; }
+.banner.light small { color: var(--muted); }
 
-/* On a phone the desktop picture would shrink to a thin strip, so fill the screen with its left part instead. */
+/* On a wide screen, sit on the same line as the assistant in the bottom-right corner, with an arrow
+   pointing at it. 410px clears the assistant's collapsed card (about 350px wide, 40px from the edge). */
+@media (min-width: 1100px) {
+  .banner { top: auto; bottom: 40px; left: auto; right: 410px; transform: none; width: min(560px, calc(100% - 450px)); }
+  .banner::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: -12px;
+    width: 20px;
+    height: 20px;
+    margin-top: -10px;
+    background: inherit;
+    border: inherit;
+    border-bottom: 0;
+    border-left: 0;
+    transform: rotate(45deg);
+  }
+}
+
+/* Use the portrait capture on narrow screens, preserving the website's mobile proportions.
+   Older demos without one keep the original cropped desktop background. */
 @media (max-width: 760px) {
-  .site img { width: 100%; max-width: none; height: 100%; object-fit: cover; object-position: left top; }
+  .site img { width: 100%; height: auto; }
+  .site.desktop-only img { max-width: none; height: 100%; object-fit: cover; object-position: left top; }
 }
 
 @media (max-width: 560px) {
